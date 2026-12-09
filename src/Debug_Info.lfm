@@ -1,0 +1,64 @@
+object DebugInfoForm: TDebugInfoForm
+  Left = 671
+  Height = 518
+  Top = 170
+  Width = 296
+  HorzScrollBar.Page = 295
+  VertScrollBar.Page = 517
+  ActiveControl = InfoMemo
+  BorderIcons = [biSystemMenu]
+  Caption = 'Debug Information'
+  ClientHeight = 518
+  ClientWidth = 296
+  Font.Height = -11
+  Font.Name = 'MS Sans Serif'
+  FormStyle = fsStayOnTop
+  Position = poDefaultPosOnly
+  object ToolBar1: TToolBar
+    Height = 28
+    Width = 296
+    ButtonHeight = 24
+    ButtonWidth = 26
+    Caption = 'ToolBar1'
+    EdgeBorders = [ebLeft, ebRight, ebBottom]
+    Flat = True
+    Indent = 2
+    ParentShowHint = False
+    TabOrder = 0
+    object SaveBtn: TToolButton
+      Left = 4
+      Hint = 'Save the information'
+      Caption = 'SaveBtn'
+      ImageIndex = 9
+      ParentShowHint = False
+      ShowHint = True
+      OnClick = SaveBtnClick
+    end
+    object ToolButton3: TToolButton
+      Left = 30
+      Width = 8
+      Caption = 'ToolButton3'
+      ImageIndex = 8
+      Style = tbsSeparator
+    end
+    object PrintBtn: TToolButton
+      Left = 38
+      Hint = 'Print the information'
+      Caption = 'PrintBtn'
+      ImageIndex = 10
+      ParentShowHint = False
+      ShowHint = True
+      OnClick = PrintBtnClick
+    end
+  end
+  object InfoMemo: TMemo
+    Height = 490
+    Top = 28
+    Width = 296
+    Align = alClient
+    Lines.Strings = (
+      ''
+    )
+    TabOrder = 1
+  end
+end

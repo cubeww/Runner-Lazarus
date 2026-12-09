@@ -1,0 +1,30 @@
+# Reference binaries, decompilations, and original assets
+References/
+
+# Build outputs and compiler artifacts
+build/
+bin/
+lib/
+backup/
+*.exe
+*.dll
+*.dylib
+*.so
+*.ppu
+*.o
+*.or
+*.a
+*.compiled
+*.dbg
+*.rsj
+*.res.bak
+
+# Lazarus IDE session & backup files
+*.lps
+*.bak
+*~
+
+# Runtime logs and temporary game files
+*.log
+save*
+temp

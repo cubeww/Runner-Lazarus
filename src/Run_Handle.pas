@@ -1,0 +1,530 @@
+unit Run_Handle;
+
+{$mode delphi}
+
+interface
+
+procedure Collision_HandleCollision;
+procedure Interaction_HandleKeyboard;
+procedure Interaction_HandleMouse;
+procedure Interaction_HandleJoystick;
+procedure Others_HandleAlarm;
+procedure Others_HandleStep(kind: Integer);
+procedure Others_HandleOther;
+procedure Others_HandleTimeLine;
+
+implementation
+
+uses
+  SysUtils, logger,
+  Run_Global, Instance_Class, Room_Class, Object_Lists,
+  Event_Main, IO_Main, Graphics_Window, Sprite_Main,
+  Timeline_Class, Timeline_Main;
+
+var
+  Interaction_MouseX: Integer;
+  Interaction_MouseY: Integer;
+  Interaction_MouseXPrevious: Integer;
+  Interaction_MouseYPrevious: Integer;
+
+procedure Collision_HandleCollision;
+var
+  i, j, k: Integer;
+  o1, o2: Integer;
+  inst1, inst2: CInstance;
+begin
+  for i := 0 to Obj_Col_Numb - 1 do
+  begin
+    o1 := Obj_Col_Pairs[i].o1;
+    o2 := Obj_Col_Pairs[i].o2;
+    for j := 0 to Run_Room.Obj_Number(o1) - 1 do
+    begin
+      inst1 := Run_Room.Obj_Instance(o1, j);
+      if not inst1.i_marked then
+      begin
+        for k := 0 to Run_Room.Obj_Number(o2) - 1 do
+        begin
+          inst2 := Run_Room.Obj_Instance(o2, k);
+          if inst1.Collision_Instance(inst2, True) then
+          begin
+            if inst1.i_solid or inst2.i_solid then
+            begin
+              inst1.SetPosition(inst1.i_xprevious, inst1.i_yprevious);
+              inst1.Set_PathPosition(inst1.i_pathpositionprevious);
+              inst2.SetPosition(inst2.i_xprevious, inst2.i_yprevious);
+              inst2.Set_PathPosition(inst2.i_pathpositionprevious);
+            end;
+            Perform_Event(inst1, inst2, 4, inst2.i_objectindex);
+            Perform_Event(inst2, inst1, 4, inst1.i_objectindex);
+            if inst1.i_solid or inst2.i_solid then
+            begin
+              inst1.Adapt_Path;
+              inst2.Adapt_Path;
+              inst1.SetPosition(inst1.i_x + inst1.i_hspeed, inst1.i_y + inst1.i_vspeed);
+              inst2.SetPosition(inst2.i_x + inst2.i_hspeed, inst2.i_y + inst2.i_vspeed);
+              if inst1.Collision_Instance(inst2, True) then
+              begin
+                inst1.SetPosition(inst1.i_xprevious, inst1.i_yprevious);
+                inst1.Set_PathPosition(inst1.i_pathpositionprevious);
+                inst2.SetPosition(inst2.i_xprevious, inst2.i_yprevious);
+                inst2.Set_PathPosition(inst2.i_pathpositionprevious);
+              end;
+            end;
+          end;
+        end;
+      end;
+    end;
+  end;
+end;
+
+function Interaction_TranslateKey(key: Integer): Integer;
+begin
+  case key of
+    160, 161: Result := 16; // VK_LSHIFT, VK_RSHIFT -> VK_SHIFT
+    162, 163: Result := 17; // VK_LCONTROL, VK_RCONTROL -> VK_CONTROL
+    164, 165: Result := 18; // VK_LMENU, VK_RMENU -> VK_MENU
+  else
+    Result := key;
+  end;
+end;
+
+procedure Interaction_HandleKey(key: Integer);
+var
+  i, j, obj: Integer;
+  inst: CInstance;
+begin
+  for i := 0 to Obj_Numb_Event[5, key] - 1 do
+  begin
+    obj := Obj_Has_Event[5, key][i];
+    for j := 0 to Run_Room.Obj_Number(obj) - 1 do
+    begin
+      inst := Run_Room.Obj_Instance(obj, j);
+      if not inst.i_marked then
+        Perform_Event(inst, inst, 5, key);
+    end;
+  end;
+end;
+
+procedure Interaction_HandleKeyPress(key: Integer);
+var
+  i, j, obj: Integer;
+  inst: CInstance;
+begin
+  for i := 0 to Obj_Numb_Event[9, key] - 1 do
+  begin
+    obj := Obj_Has_Event[9, key][i];
+    for j := 0 to Run_Room.Obj_Number(obj) - 1 do
+    begin
+      inst := Run_Room.Obj_Instance(obj, j);
+      if not inst.i_marked then
+        Perform_Event(inst, inst, 9, key);
+    end;
+  end;
+end;
+
+procedure Interaction_HandleKeyRelease(key: Integer);
+var
+  i, j, obj: Integer;
+  inst: CInstance;
+begin
+  for i := 0 to Obj_Numb_Event[10, key] - 1 do
+  begin
+    obj := Obj_Has_Event[10, key][i];
+    for j := 0 to Run_Room.Obj_Number(obj) - 1 do
+    begin
+      inst := Run_Room.Obj_Instance(obj, j);
+      if not inst.i_marked then
+        Perform_Event(inst, inst, 10, key);
+    end;
+  end;
+end;
+
+procedure Interaction_HandleKeyboard;
+var
+  nokey, anykey: Boolean;
+  i: Integer;
+begin
+  nokey := True;
+  anykey := False;
+  try
+    for i := 8 to 296 do
+    begin
+      if IO_Key_Down(i) or IO_Key_Pressed(i) then
+      begin
+        nokey := False;
+        anykey := True;
+        Interaction_HandleKey(Interaction_TranslateKey(i));
+      end;
+    end;
+    if nokey then
+      Interaction_HandleKey(0);
+    if anykey then
+      Interaction_HandleKey(1);
+
+    nokey := True;
+    anykey := False;
+    for i := 8 to 296 do
+    begin
+      if IO_Key_Pressed(i) then
+      begin
+        nokey := False;
+        anykey := True;
+        Interaction_HandleKeyPress(Interaction_TranslateKey(i));
+      end;
+    end;
+    if nokey then
+      Interaction_HandleKeyPress(0);
+    if anykey then
+      Interaction_HandleKeyPress(1);
+
+    nokey := True;
+    anykey := False;
+    for i := 8 to 296 do
+    begin
+      if IO_Key_Released(i) then
+      begin
+        nokey := False;
+        anykey := True;
+        Interaction_HandleKeyRelease(Interaction_TranslateKey(i));
+      end;
+    end;
+    if nokey then
+      Interaction_HandleKeyRelease(0);
+    if anykey then
+      Interaction_HandleKeyRelease(1);
+  except
+    Log.LogWarning('Error', 'HandleKeyboard');
+  end;
+end;
+
+procedure Interaction_HandleMouseGlobal(ev: Integer);
+var
+  i, j, obj: Integer;
+  inst: CInstance;
+begin
+  for i := 0 to Obj_Numb_Event[6, ev] - 1 do
+  begin
+    obj := Obj_Has_Event[6, ev][i];
+    for j := 0 to Run_Room.Obj_Number(obj) - 1 do
+    begin
+      inst := Run_Room.Obj_Instance(obj, j);
+      if not inst.i_marked then
+        Perform_Event(inst, inst, 6, ev);
+    end;
+  end;
+end;
+
+procedure Interaction_HandleButton(ev: Integer);
+var
+  i, j, obj: Integer;
+  inst: CInstance;
+begin
+  for i := 0 to Obj_Numb_Event[6, ev] - 1 do
+  begin
+    obj := Obj_Has_Event[6, ev][i];
+    for j := 0 to Run_Room.Obj_Number(obj) - 1 do
+    begin
+      inst := Run_Room.Obj_Instance(obj, j);
+      if (not inst.i_marked) and
+         inst.Collision_Point(Interaction_MouseX, Interaction_MouseY, True) then
+        Perform_Event(inst, inst, 6, ev);
+    end;
+  end;
+end;
+
+procedure Interaction_HandleEnter;
+var
+  i, j, obj: Integer;
+  inst: CInstance;
+begin
+  // Mouse enter event (6, 10)
+  for i := 0 to Obj_Numb_Event[6, 10] - 1 do
+  begin
+    obj := Obj_Has_Event[6, 10][i];
+    for j := 0 to Run_Room.Obj_Number(obj) - 1 do
+    begin
+      inst := Run_Room.Obj_Instance(obj, j);
+      if (not inst.i_marked) and
+         inst.Collision_Point(Interaction_MouseX, Interaction_MouseY, True) and
+         (not inst.Collision_Point(Interaction_MouseXPrevious, Interaction_MouseYPrevious, True)) then
+        Perform_Event(inst, inst, 6, 10);
+    end;
+  end;
+
+  // Mouse leave event (6, 11)
+  for i := 0 to Obj_Numb_Event[6, 11] - 1 do
+  begin
+    obj := Obj_Has_Event[6, 11][i];
+    for j := 0 to Run_Room.Obj_Number(obj) - 1 do
+    begin
+      inst := Run_Room.Obj_Instance(obj, j);
+      if (not inst.i_marked) and
+         inst.Collision_Point(Interaction_MouseXPrevious, Interaction_MouseYPrevious, True) and
+         (not inst.Collision_Point(Interaction_MouseX, Interaction_MouseY, True)) then
+        Perform_Event(inst, inst, 6, 11);
+    end;
+  end;
+end;
+
+procedure Interaction_HandleMouse;
+var
+  nobut: Boolean;
+  i: Integer;
+begin
+  Interaction_MouseXPrevious := Interaction_MouseX;
+  Interaction_MouseYPrevious := Interaction_MouseY;
+  Interaction_MouseX := GR_Window_Views_Mouse_Get_X;
+  Interaction_MouseY := GR_Window_Views_Mouse_Get_Y;
+
+  nobut := True;
+  for i := 1 to 3 do
+  begin
+    if IO_Button_Down(i) or IO_Button_Pressed(i) then
+    begin
+      Interaction_HandleButton(i - 1);
+      Interaction_HandleMouseGlobal(49 + i);
+      nobut := False;
+    end;
+  end;
+  if nobut then
+    Interaction_HandleButton(3);
+
+  for i := 1 to 3 do
+  begin
+    if IO_Button_Pressed(i) then
+    begin
+      Interaction_HandleButton(3 + i);
+      Interaction_HandleMouseGlobal(12);
+      Interaction_HandleMouseGlobal(52 + i);
+    end;
+  end;
+
+  for i := 1 to 3 do
+  begin
+    if IO_Button_Released(i) then
+    begin
+      Interaction_HandleButton(6 + i);
+      Interaction_HandleMouseGlobal(13);
+      Interaction_HandleMouseGlobal(55 + i);
+    end;
+  end;
+
+  Interaction_HandleEnter;
+
+  if IO_Wheel_Up then
+    Interaction_HandleMouseGlobal(60);
+  if IO_Wheel_Down then
+    Interaction_HandleMouseGlobal(61);
+end;
+
+procedure Interaction_HandleJoystick;
+begin
+  // Joystick event handling is not implemented in YoYo70 Mac binary.
+end;
+
+procedure Others_HandleAlarm;
+var
+  i, j, k, obj: Integer;
+  inst: CInstance;
+begin
+  for i := 0 to 11 do
+  begin
+    for j := 0 to Obj_Numb_Event[2, i] - 1 do
+    begin
+      obj := Obj_Has_Event[2, i][j];
+      for k := 0 to Run_Room.Obj_Number(obj) - 1 do
+      begin
+        inst := Run_Room.Obj_Instance(obj, k);
+        if not inst.i_marked then
+        begin
+          if inst.Get_Timer(i) >= 0 then
+            inst.Set_Timer(i, inst.Get_Timer(i) - 1);
+          if inst.Get_Timer(i) = 0 then
+            Perform_Event(inst, inst, 2, i);
+        end;
+      end;
+    end;
+  end;
+end;
+
+procedure Others_HandleStep(kind: Integer);
+var
+  i, j, obj: Integer;
+  inst: CInstance;
+begin
+  for i := 0 to Obj_Numb_Event[3, kind] - 1 do
+  begin
+    obj := Obj_Has_Event[3, kind][i];
+    for j := 0 to Run_Room.Obj_Number(obj) - 1 do
+    begin
+      inst := Run_Room.Obj_Instance(obj, j);
+      if not inst.i_marked then
+      begin
+        try
+          Perform_Event(inst, inst, 3, kind);
+        except
+          on E: Exception do
+            Log.LogError(E.Message + ', Event Kind : ' + IntToStr(kind), 'HandleStep');
+        end;
+      end;
+    end;
+  end;
+end;
+
+procedure Others_HandleOther;
+var
+  v, i, j, obj: Integer;
+  inst: CInstance;
+begin
+  // Outside room (7, 0)
+  for i := 0 to Obj_Numb_Event[7, 0] - 1 do
+  begin
+    obj := Obj_Has_Event[7, 0][i];
+    for j := 0 to Run_Room.Obj_Number(obj) - 1 do
+    begin
+      inst := Run_Room.Obj_Instance(obj, j);
+      if not inst.i_marked then
+      begin
+        if Sprite_Exists(inst.i_spriteindex) or Sprite_Exists(inst.i_maskindex) then
+        begin
+          if (inst.i_bbox.Right < 0) or (inst.i_bbox.Left > Run_Room.r_width) or
+             (inst.i_bbox.Bottom < 0) or (inst.i_bbox.Top > Run_Room.r_height) then
+            Perform_Event(inst, inst, 7, 0);
+        end
+        else
+        begin
+          if (inst.i_x < 0.0) or (inst.i_x > Run_Room.r_width) or
+             (inst.i_y < 0.0) or (inst.i_y > Run_Room.r_height) then
+            Perform_Event(inst, inst, 7, 0);
+        end;
+      end;
+    end;
+  end;
+
+  // Intersect boundary (7, 1)
+  for i := 0 to Obj_Numb_Event[7, 1] - 1 do
+  begin
+    obj := Obj_Has_Event[7, 1][i];
+    for j := 0 to Run_Room.Obj_Number(obj) - 1 do
+    begin
+      inst := Run_Room.Obj_Instance(obj, j);
+      if not inst.i_marked then
+      begin
+        if Sprite_Exists(inst.i_spriteindex) or Sprite_Exists(inst.i_maskindex) then
+        begin
+          if (inst.i_bbox.Left < 0) or (inst.i_bbox.Right > Run_Room.r_width) or
+             (inst.i_bbox.Top < 0) or (inst.i_bbox.Bottom > Run_Room.r_height) then
+            Perform_Event(inst, inst, 7, 1);
+        end
+        else
+        begin
+          if (inst.i_x < 0.0) or (inst.i_x > Run_Room.r_width) or
+             (inst.i_y < 0.0) or (inst.i_y > Run_Room.r_height) then
+            Perform_Event(inst, inst, 7, 1);
+        end;
+      end;
+    end;
+  end;
+
+  // Outside view 0..7 (7, 40..47)
+  for v := 0 to 7 do
+  begin
+    if Run_Room.r_enableviews and Run_Room.GetView(v).visible then
+    begin
+      for i := 0 to Obj_Numb_Event[7, 40 + v] - 1 do
+      begin
+        obj := Obj_Has_Event[7, 40 + v][i];
+        for j := 0 to Run_Room.Obj_Number(obj) - 1 do
+        begin
+          inst := Run_Room.Obj_Instance(obj, j);
+          if not inst.i_marked then
+          begin
+            if Sprite_Exists(inst.i_spriteindex) or Sprite_Exists(inst.i_maskindex) then
+            begin
+              if (inst.i_bbox.Right < Run_Room.GetView(v).xview) or
+                 (inst.i_bbox.Left > Run_Room.GetView(v).wview) or
+                 (inst.i_bbox.Bottom < Run_Room.GetView(v).yview) or
+                 (inst.i_bbox.Top > Run_Room.GetView(v).hview) then
+              begin
+                // Intentionally empty in YoYo70 Mac binary (no Perform_Event emitted here)
+              end;
+            end
+            else
+            begin
+              if (inst.i_x < Run_Room.GetView(v).xview) or
+                 (inst.i_x > Run_Room.GetView(v).wview) or
+                 (inst.i_y < Run_Room.GetView(v).yview) or
+                 (inst.i_y > Run_Room.GetView(v).hview) then
+                Perform_Event(inst, inst, 7, 40 + v);
+            end;
+          end;
+        end;
+      end;
+    end;
+  end;
+
+  // Boundary view 0..7 (7, 50..57)
+  for v := 0 to 7 do
+  begin
+    if Run_Room.r_enableviews and Run_Room.GetView(v).visible then
+    begin
+      for i := 0 to Obj_Numb_Event[7, 50 + v] - 1 do
+      begin
+        obj := Obj_Has_Event[7, 50 + v][i];
+        for j := 0 to Run_Room.Obj_Number(obj) - 1 do
+        begin
+          inst := Run_Room.Obj_Instance(obj, j);
+          if not inst.i_marked then
+          begin
+            if Sprite_Exists(inst.i_spriteindex) or Sprite_Exists(inst.i_maskindex) then
+            begin
+              if (inst.i_bbox.Left < Run_Room.GetView(v).xview) or
+                 (inst.i_bbox.Right > Run_Room.GetView(v).wview) or
+                 (inst.i_bbox.Top < Run_Room.GetView(v).yview) or
+                 (inst.i_bbox.Bottom > Run_Room.GetView(v).hview) then
+                Perform_Event(inst, inst, 7, 50 + v);
+            end
+            else
+            begin
+              if (inst.i_x < Run_Room.GetView(v).xview) or
+                 (inst.i_x > Run_Room.GetView(v).wview) or
+                 (inst.i_y < Run_Room.GetView(v).yview) or
+                 (inst.i_y > Run_Room.GetView(v).hview) then
+                Perform_Event(inst, inst, 7, 50 + v);
+            end;
+          end;
+        end;
+      end;
+    end;
+  end;
+end;
+
+procedure Others_HandleTimeLine;
+var
+  i, k, tlind, i1, i2: Integer;
+  inst: CInstance;
+  tl: CTimeLine;
+begin
+  for i := 0 to Run_Room.r_inumb - 1 do
+  begin
+    inst := Run_Room.GetInstance(i);
+    if not inst.i_marked then
+    begin
+      tlind := inst.i_timelineindex;
+      if tlind >= 0 then
+      begin
+        tl := TimeLine_Data(tlind);
+        if tl <> nil then
+        begin
+          i1 := tl.FindLarger(inst.i_timelineposition);
+          inst.i_timelineposition := inst.i_timelineposition + inst.i_timelinespeed;
+          i2 := tl.FindLarger(inst.i_timelineposition);
+          for k := i1 to i2 - 1 do
+            Perform_Event_TimeLine(Run_Room.GetInstance(i), Run_Room.GetInstance(i), tlind, k);
+        end;
+      end;
+    end;
+  end;
+end;
+
+end.
