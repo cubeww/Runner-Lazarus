@@ -62,7 +62,7 @@ implementation
 
 uses
   SysUtils, Math, GLU, GLext, logger,
-  Run_Global, Graphics_3D_GR, Graphics_OpenGL, Graphics_Support;
+  Run_Global, Graphics_3D, Graphics_OpenGL, Graphics_Support;
 
 type
   TTexVertex = packed record

@@ -55,7 +55,7 @@ procedure GR_Draw_Healthbar(x1, y1, x2, y2, amount: Real;
 implementation
 
 uses
-  Math, GL, Graphics_Support, Graphics_OpenGL, Graphics_Texture, Graphics_3D_GR;
+  Math, GL, Graphics_Support, Graphics_OpenGL, Graphics_Texture, Graphics_3D;
 
 type
   TDrawVertex = packed record

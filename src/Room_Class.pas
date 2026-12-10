@@ -181,6 +181,7 @@ end;
 
 function CRoom.GetTile(ind: Integer): RTile;
 begin
+  Result := Default(RTile);
   if (ind >= 0) and (ind < r_tnumb) then
     Result := r_tile[ind];
 end;

@@ -10,7 +10,7 @@ A faithful 1:1 Free Pascal / Lazarus source-code restoration of the classic **Ga
 
 ```text
 YoYo70/
-├── src/                    # Restored Free Pascal / Lazarus source tree (100 Pascal sources + LFM forms)
+├── src/                    # Restored Free Pascal / Lazarus source tree (99 Pascal sources + LFM forms)
 │   ├── YoYo70.lpi          # Lazarus project configuration
 │   ├── YoYo70.lpr          # Program entry point, loader, and unit initialization order
 │   ├── YoYo70.res          # Windows application resources
@@ -48,14 +48,18 @@ YoYo70/
 ### Command Line (`lazbuild`)
 
 ```powershell
+# Release build (default: -O3, smart linking -CX -XX, stripped symbols -Xs)
 C:\lazarus\lazbuild.exe -B src\YoYo70.lpi
+
+# Debug build (-O0, DWARF3 debug info & line info -gw3 -gl)
+C:\lazarus\lazbuild.exe -B --build-mode=Debug src\YoYo70.lpi
 ```
 
-This compiles all units into `build/lib/i386-win32/` and links the executable to `build/bin/YoYo70.exe`.
+Intermediate units are placed in `build/lib/i386-win32/release/` or `build/lib/i386-win32/debug/`, and the linked executable is written to `build/bin/YoYo70.exe`.
 
 ### Lazarus IDE
 
-Open `src\YoYo70.lpi` in Lazarus and press **Build** (`Ctrl+F9`).
+Open `src\YoYo70.lpi` in Lazarus, choose the **Release** or **Debug** build mode, and press **Build** (`Ctrl+F9`).
 
 ## Running a Game
 

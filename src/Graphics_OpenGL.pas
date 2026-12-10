@@ -44,7 +44,7 @@ implementation
 
 uses
   Math, GraphType, GL, GLext,
-  Graphics_3D, Graphics_3D_GR, Graphics_Display, Graphics_SDL,
+  Graphics_3D, Graphics_Display, Graphics_SDL,
   Graphics_Surface, Graphics_Texture;
 
 var

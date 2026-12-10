@@ -30,7 +30,6 @@ uses
   Graphics_OpenGL,
   Graphics_SDL,
   Graphics_3D,
-  Graphics_3D_GR,
   Graphics_3D_Model,
   Graphics_Text,
   Background_Main,

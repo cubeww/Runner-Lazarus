@@ -29,7 +29,7 @@ implementation
 uses
   SysUtils, GL, sdl, sdlutils,
   Font_Class, Run_Global, Support_File,
-  Graphics_3D_GR, Graphics_OpenGL, Graphics_Text, Graphics_Texture,
+  Graphics_3D, Graphics_OpenGL, Graphics_Text, Graphics_Texture,
   Graphics_Window, Graphics_SDL;
 
 var

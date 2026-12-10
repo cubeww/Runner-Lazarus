@@ -1570,6 +1570,12 @@ begin
   n := numb;
   if n > 16 then
     n := 16;
+  for i := 0 to High(sargs) do
+  begin
+    sargs[i].kind := VALUE_REAL;
+    sargs[i].val := 0.0;
+    sargs[i].str := '';
+  end;
   for i := 0 to n - 1 do
     if i + 1 <= High(args) then
       sargs[i] := args[i + 1];

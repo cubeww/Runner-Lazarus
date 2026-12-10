@@ -21,7 +21,7 @@ uses
   Sprite_Class, Sprite_Main,
   Background_Class, Background_Main,
   Event_Main, Particle_Main,
-  Graphics_3D_GR, Graphics_Draw, Graphics_Display,
+  Graphics_3D, Graphics_Draw, Graphics_Display,
   Graphics_Window, Graphics_OpenGL, Graphics_Surface;
 
 procedure UpdateViews;
@@ -170,6 +170,7 @@ begin
   tind := 0;
   iind := 0;
   pdepth := ParticleSystem_LargestDepth;
+  t := Default(RTile);
   inst := nil;
 
   while (tind < Run_Room.r_tnumb) or (iind < Run_Room.r_inumb) or (pdepth > -100000000.0) do

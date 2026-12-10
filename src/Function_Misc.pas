@@ -87,6 +87,8 @@ begin
     rtype := ty_string
   else
     rtype := ty_real;
+  for i := 0 to High(atype) do
+    atype[i] := ty_real;
   for i := 0 to anumb - 1 do
   begin
     if Round(args[5 + i].val) = 1 then
@@ -110,6 +112,12 @@ begin
   begin
     Error_Show_Action('In secure mode you cannot use DLLs', False);
     Exit;
+  end;
+  for i := 0 to High(eargs) do
+  begin
+    eargs[i].kind := VALUE_REAL;
+    eargs[i].val := 0.0;
+    eargs[i].str := '';
   end;
   for i := 0 to numb - 2 do
     eargs[i] := args[i + 1];

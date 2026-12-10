@@ -58,7 +58,7 @@ procedure GR_3DM_Floor(ind: Integer; x1, y1, z1, x2, y2, z2, hrepeat, vrepeat: R
 implementation
 
 uses
-  SysUtils, Graphics_3D_GR;
+  SysUtils, Graphics_3D;
 
 { C3D_Model }
 

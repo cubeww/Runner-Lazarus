@@ -615,6 +615,12 @@ begin
   if function_loaded[id].handle = NilHandle then
     Exit;
 
+  for i := 0 to High(rarg) do
+  begin
+    rarg[i] := 0.0;
+    sarg[i] := '';
+  end;
+
   for i := 0 to anumb - 1 do
   begin
     if i <= High(arg) then
