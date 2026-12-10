@@ -92,6 +92,7 @@ function Str_Encrypt(str: string): string;
 function Str_Decrypt(str: string): string;
 procedure Code_Token_Init(var tok: RToken; p: Integer);
 procedure Code_Token_Clear(var tok: RToken);
+function RValueToString(const v: RValue): string;
 
 implementation
 
@@ -148,6 +149,33 @@ begin
   tok.numb := 0;
   tok.subs := nil;
   tok.pos := p;
+end;
+
+function RValueToString(const v: RValue): string;
+var
+  fs: TFormatSettings;
+  iv: Int64;
+begin
+  if v.kind = VALUE_STRING then
+    Result := v.str
+  else if (v.val >= -9e18) and (v.val <= 9e18) then
+  begin
+    iv := Round(v.val);
+    if v.val = iv then
+      Result := IntToStr(iv)
+    else
+    begin
+      fs := Default(TFormatSettings);
+      fs.DecimalSeparator := '.';
+      Result := FloatToStrF(v.val, ffFixed, 10, 2, fs);
+    end;
+  end
+  else
+  begin
+    fs := Default(TFormatSettings);
+    fs.DecimalSeparator := '.';
+    Result := FloatToStrF(v.val, ffFixed, 10, 2, fs);
+  end;
 end;
 
 procedure Code_Token_Clear(var tok: RToken);

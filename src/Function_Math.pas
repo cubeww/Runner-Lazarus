@@ -129,12 +129,16 @@ end;
 function F_Sign(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin
   Result.kind := VALUE_REAL;
-  if args[0].val < 0.0 then
-    Result.val := -1
-  else if args[0].val > 0.0 then
-    Result.val := 1
+  { Matches gm81.exe sub_633CB4 (1e-13 zero tolerance) }
+  if args[0].val > -1e-13 then
+  begin
+    if args[0].val < 1e-13 then
+      Result.val := 0
+    else
+      Result.val := 1;
+  end
   else
-    Result.val := 0;
+    Result.val := -1;
 end;
 
 function F_Frac(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;

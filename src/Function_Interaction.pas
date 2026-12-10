@@ -197,7 +197,7 @@ function F_ShowMessage(inst, other: CInstance; numb: Integer; args: array of RVa
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
-  Message_ShowMessage(String_Replace_Hash(args[0].str), '', 'OK', '');
+  Message_ShowMessage(String_Replace_Hash(RValueToString(args[0])), '', 'OK', '');
   IO_Clear;
 end;
 
@@ -205,7 +205,7 @@ function F_ShowQuestion(inst, other: CInstance; numb: Integer; args: array of RV
 begin
   Result.kind := VALUE_REAL;
   Result.val := 1.0;
-  Result.val := Ord(Message_ShowMessage(String_Replace_Hash(args[0].str), 'Yes', '', 'No') = 1);
+  Result.val := Ord(Message_ShowMessage(String_Replace_Hash(RValueToString(args[0])), 'Yes', '', 'No') = 1);
   IO_Clear;
 end;
 
@@ -365,7 +365,7 @@ function F_ShowMessageExt(inst, other: CInstance; numb: Integer; args: array of 
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
-  Result.val := Message_ShowMessage(String_Replace_Hash(args[0].str), args[1].str, args[2].str, args[3].str);
+  Result.val := Message_ShowMessage(String_Replace_Hash(RValueToString(args[0])), args[1].str, args[2].str, args[3].str);
   IO_Clear;
 end;
 

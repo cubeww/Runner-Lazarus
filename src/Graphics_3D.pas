@@ -385,7 +385,7 @@ begin
   mat.Specular.r := 1.0; mat.Specular.g := 1.0; mat.Specular.b := 1.0; mat.Specular.a := 1.0;
   mat.Power := 1.0;
   GR_D3D_Device.SetMaterial(mat);
-  c := LongWord(ColorToRGB(col));
+  c := LongWord(col);
   GR_D3D_Device.SetRenderState(D3DRS_AMBIENT,
     ((c and $FF0000) shr 16) or (c and $00FF00) or ((c and $0000FF) shl 16));
 end;
@@ -396,7 +396,7 @@ var
   c: LongWord;
 begin
   if GR_D3D_Device = nil then Exit;
-  c := LongWord(ColorToRGB(col));
+  c := LongWord(col);
   FillChar(light, SizeOf(light), 0);
   light._Type := D3DLIGHT_DIRECTIONAL;
   light.Diffuse.r := Byte(c) / 255.0;
@@ -412,7 +412,7 @@ var
   c: LongWord;
 begin
   if GR_D3D_Device = nil then Exit;
-  c := LongWord(ColorToRGB(col));
+  c := LongWord(col);
   FillChar(light, SizeOf(light), 0);
   light._Type := D3DLIGHT_POINT;
   light.Diffuse.r := Byte(c) / 255.0;

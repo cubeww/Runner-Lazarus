@@ -480,6 +480,7 @@ begin
   GR_D3D_PresentParams.BackBufferFormat := d3ddm.Format;
   GR_D3D_PresentParams.SwapEffect := GR_D3D_SwapEffect_Request;
   GR_D3D_PresentParams.MultiSampleType := GR_D3D_AA_Request;
+  GR_D3D_PresentParams.hDeviceWindow := HWND(GR_Window_Get_Handle);
 
   { Release all default-pool render target surfaces and depth buffers before Reset (matches gm81.exe sub_61F9F4) }
   GR_Surface_FreeAll;

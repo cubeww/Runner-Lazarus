@@ -645,7 +645,7 @@ function F_ActionMessage(inst, other: CInstance; numb: Integer; args: array of R
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0;
-  Message_ShowMessage(String_Replace_Hash(args[0].str), 'OK', '', '');
+  Message_ShowMessage(String_Replace_Hash(RValueToString(args[0])), '', 'OK', '');
   IO_Clear;
 end;
 
@@ -892,7 +892,7 @@ var
 begin
   Result.kind := VALUE_REAL;
   Result.val := 1.0;
-  res := Message_ShowMessage(String_Replace_Hash(args[0].str), 'Yes', 'No', '');
+  res := Message_ShowMessage(String_Replace_Hash(RValueToString(args[0])), 'Yes', '', 'No');
   Result.val := Ord(res = 1);
   IO_Clear;
 end;

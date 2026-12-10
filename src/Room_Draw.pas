@@ -357,7 +357,7 @@ begin
       if v.visible then
       begin
         vx := v.xport;
-        vy := GR_Window_Get_Height - v.yport - v.hport;
+        vy := v.yport;
         vw := v.wport;
         vh := v.hport;
         GR_Surface_ClipViewport_ToCurrentSurface(vx, vy, vw, vh);

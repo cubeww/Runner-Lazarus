@@ -604,7 +604,7 @@ function F_ShowDebugMessage(inst, other: CInstance; numb: Integer; args: array o
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
-  AddDebugMessage(args[0].str);
+  AddDebugMessage(RValueToString(args[0]));
 end;
 
 function F_SetProgramPriority(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;

@@ -168,13 +168,14 @@ begin
           else
             diff := val1.val - val2.val;
           val1.kind := VALUE_REAL;
+          { Exact gm81.exe 1e-13 comparison tolerance (0x573270..0x5733C8) }
           case op of
-            204: val1.val := Ord(diff < 0.0);
-            205: val1.val := Ord(diff <= 0.0);
-            101, 206: val1.val := Ord(diff = 0.0);
-            207: val1.val := Ord(diff <> 0.0);
-            208: val1.val := Ord(diff >= 0.0);
-            209: val1.val := Ord(diff > 0.0);
+            204: val1.val := Ord(diff < -1e-13);
+            205: val1.val := Ord(diff <= 1e-13);
+            101, 206: val1.val := Ord((diff > -1e-13) and (diff < 1e-13));
+            207: val1.val := Ord((diff < -1e-13) or (diff > 1e-13));
+            208: val1.val := Ord(diff >= -1e-13);
+            209: val1.val := Ord(diff > 1e-13);
           end;
           Result := True;
         end;

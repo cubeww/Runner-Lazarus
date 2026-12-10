@@ -55,7 +55,7 @@ function Splash_ShowWeb(const url: string; delay: Integer): Boolean;
 implementation
 
 uses
-  Messages, MMSystem, ShellAPI, SysUtils, Classes, Math,
+  Messages, MMSystem, ShellAPI, SysUtils, Classes, Types, Math,
   Forms, Controls, StdCtrls, ExtCtrls, Buttons,
   Graphics_Window, Run_Main;
 
@@ -67,6 +67,193 @@ const
   ES_MULTILINE     = $0004;
   ES_AUTOVSCROLL   = $0040;
   ES_READONLY      = $0800;
+
+  { Default GameMaker 8.1 TMessageForm background (320x140 JPEG) and 3-state button strip (240x25 PNG) }
+  MSG_DEFAULT_BG_JPG: array[0..2573] of Byte = (
+    $FF, $D8, $FF, $E0, $00, $10, $4A, $46, $49, $46, $00, $01, $02, $01, $00, $48,
+    $00, $48, $00, $00, $FF, $C0, $00, $11, $08, $00, $8C, $01, $40, $03, $01, $22,
+    $00, $02, $11, $01, $03, $11, $01, $FF, $DB, $00, $84, $00, $05, $03, $03, $04,
+    $03, $03, $05, $04, $04, $04, $05, $05, $05, $06, $07, $0D, $08, $07, $07, $07,
+    $07, $10, $0B, $0C, $09, $0D, $13, $10, $14, $13, $12, $10, $12, $12, $15, $17,
+    $1E, $19, $15, $16, $1C, $16, $12, $12, $1A, $23, $1A, $1C, $1F, $20, $21, $22,
+    $21, $14, $19, $25, $27, $24, $20, $27, $1E, $21, $21, $20, $01, $05, $05, $05,
+    $07, $06, $07, $0F, $08, $08, $0F, $20, $15, $12, $15, $15, $20, $20, $20, $20,
+    $20, $20, $20, $20, $20, $20, $20, $20, $20, $20, $20, $20, $20, $20, $20, $20,
+    $20, $20, $20, $20, $20, $20, $20, $20, $20, $20, $20, $20, $20, $20, $20, $20,
+    $20, $20, $20, $20, $20, $20, $20, $20, $20, $20, $20, $20, $20, $FF, $C4, $01,
+    $A2, $00, $00, $01, $05, $01, $01, $01, $01, $01, $01, $00, $00, $00, $00, $00,
+    $00, $00, $00, $01, $02, $03, $04, $05, $06, $07, $08, $09, $0A, $0B, $10, $00,
+    $02, $01, $03, $03, $02, $04, $03, $05, $05, $04, $04, $00, $00, $01, $7D, $01,
+    $02, $03, $00, $04, $11, $05, $12, $21, $31, $41, $06, $13, $51, $61, $07, $22,
+    $71, $14, $32, $81, $91, $A1, $08, $23, $42, $B1, $C1, $15, $52, $D1, $F0, $24,
+    $33, $62, $72, $82, $09, $0A, $16, $17, $18, $19, $1A, $25, $26, $27, $28, $29,
+    $2A, $34, $35, $36, $37, $38, $39, $3A, $43, $44, $45, $46, $47, $48, $49, $4A,
+    $53, $54, $55, $56, $57, $58, $59, $5A, $63, $64, $65, $66, $67, $68, $69, $6A,
+    $73, $74, $75, $76, $77, $78, $79, $7A, $83, $84, $85, $86, $87, $88, $89, $8A,
+    $92, $93, $94, $95, $96, $97, $98, $99, $9A, $A2, $A3, $A4, $A5, $A6, $A7, $A8,
+    $A9, $AA, $B2, $B3, $B4, $B5, $B6, $B7, $B8, $B9, $BA, $C2, $C3, $C4, $C5, $C6,
+    $C7, $C8, $C9, $CA, $D2, $D3, $D4, $D5, $D6, $D7, $D8, $D9, $DA, $E1, $E2, $E3,
+    $E4, $E5, $E6, $E7, $E8, $E9, $EA, $F1, $F2, $F3, $F4, $F5, $F6, $F7, $F8, $F9,
+    $FA, $01, $00, $03, $01, $01, $01, $01, $01, $01, $01, $01, $01, $00, $00, $00,
+    $00, $00, $00, $01, $02, $03, $04, $05, $06, $07, $08, $09, $0A, $0B, $11, $00,
+    $02, $01, $02, $04, $04, $03, $04, $07, $05, $04, $04, $00, $01, $02, $77, $00,
+    $01, $02, $03, $11, $04, $05, $21, $31, $06, $12, $41, $51, $07, $61, $71, $13,
+    $22, $32, $81, $08, $14, $42, $91, $A1, $B1, $C1, $09, $23, $33, $52, $F0, $15,
+    $62, $72, $D1, $0A, $16, $24, $34, $E1, $25, $F1, $17, $18, $19, $1A, $26, $27,
+    $28, $29, $2A, $35, $36, $37, $38, $39, $3A, $43, $44, $45, $46, $47, $48, $49,
+    $4A, $53, $54, $55, $56, $57, $58, $59, $5A, $63, $64, $65, $66, $67, $68, $69,
+    $6A, $73, $74, $75, $76, $77, $78, $79, $7A, $82, $83, $84, $85, $86, $87, $88,
+    $89, $8A, $92, $93, $94, $95, $96, $97, $98, $99, $9A, $A2, $A3, $A4, $A5, $A6,
+    $A7, $A8, $A9, $AA, $B2, $B3, $B4, $B5, $B6, $B7, $B8, $B9, $BA, $C2, $C3, $C4,
+    $C5, $C6, $C7, $C8, $C9, $CA, $D2, $D3, $D4, $D5, $D6, $D7, $D8, $D9, $DA, $E2,
+    $E3, $E4, $E5, $E6, $E7, $E8, $E9, $EA, $F2, $F3, $F4, $F5, $F6, $F7, $F8, $F9,
+    $FA, $FF, $DA, $00, $0C, $03, $01, $00, $02, $11, $03, $11, $00, $3F, $00, $F0,
+    $2F, $03, $78, $4F, $4E, $D6, $B4, $08, $EE, $6E, $50, $99, $32, $41, $23, $BD,
+    $6E, $FF, $00, $C2, $BC, $D1, $FF, $00, $E7, $9B, $7E, $95, $0F, $C3, $0F, $F9,
+    $15, $A2, $FF, $00, $78, $D7, $53, $40, $1C, $E7, $FC, $2B, $CD, $1F, $FE, $79,
+    $B7, $E9, $47, $FC, $2B, $CD, $1F, $FE, $79, $B7, $E9, $5D, $1D, $14, $01, $CE,
+    $7F, $C2, $BC, $D1, $FF, $00, $E7, $9B, $7E, $94, $7F, $C2, $BC, $D1, $FF, $00,
+    $E7, $9B, $7E, $95, $D1, $D1, $40, $1C, $E7, $FC, $2B, $CD, $1F, $FE, $79, $B7,
+    $E9, $47, $FC, $2B, $CD, $1F, $FE, $79, $B7, $E9, $5D, $1D, $14, $01, $CE, $7F,
+    $C2, $BC, $D1, $FF, $00, $E7, $9B, $7E, $94, $7F, $C2, $BC, $D1, $FF, $00, $E7,
+    $9B, $7E, $95, $D1, $D1, $40, $1C, $E7, $FC, $2B, $CD, $1F, $FE, $79, $B7, $E9,
+    $47, $FC, $2B, $CD, $1F, $FE, $79, $B7, $E9, $5D, $1D, $14, $01, $CE, $7F, $C2,
+    $BC, $D1, $FF, $00, $E7, $9B, $7E, $94, $7F, $C2, $BC, $D1, $FF, $00, $E7, $9B,
+    $7E, $95, $D1, $D1, $40, $1C, $E7, $FC, $2B, $CD, $1F, $FE, $79, $B7, $E9, $47,
+    $FC, $2B, $CD, $1F, $FE, $79, $B7, $E9, $5D, $1D, $14, $01, $CE, $7F, $C2, $BC,
+    $D1, $FF, $00, $E7, $9B, $7E, $94, $7F, $C2, $BC, $D1, $FF, $00, $E7, $9B, $7E,
+    $95, $D1, $D1, $40, $1C, $E7, $FC, $2B, $CD, $1F, $FE, $79, $B7, $E9, $47, $FC,
+    $2B, $CD, $1F, $FE, $79, $B7, $E9, $5D, $1D, $14, $01, $CE, $7F, $C2, $BC, $D1,
+    $FF, $00, $E7, $9B, $7E, $94, $7F, $C2, $BC, $D1, $FF, $00, $E7, $9B, $7E, $95,
+    $D1, $D1, $40, $1C, $E7, $FC, $2B, $CD, $1F, $FE, $79, $B7, $E9, $47, $FC, $2B,
+    $CD, $1F, $FE, $79, $B7, $E9, $5D, $1D, $14, $01, $CE, $7F, $C2, $BC, $D1, $FF,
+    $00, $E7, $9B, $7E, $94, $7F, $C2, $BC, $D1, $FF, $00, $E7, $9B, $7E, $95, $D1,
+    $D1, $40, $1C, $E7, $FC, $2B, $CD, $1F, $FE, $79, $B7, $E9, $47, $FC, $2B, $CD,
+    $1F, $FE, $79, $B7, $E9, $5D, $1D, $14, $01, $CE, $7F, $C2, $BC, $D1, $FF, $00,
+    $E7, $9B, $7E, $94, $7F, $C2, $BC, $D1, $FF, $00, $E7, $9B, $7E, $95, $D1, $D1,
+    $40, $1C, $E7, $FC, $2B, $CD, $1F, $FE, $79, $B7, $E9, $47, $FC, $2B, $CD, $1F,
+    $FE, $79, $B7, $E9, $5D, $1D, $14, $01, $CE, $7F, $C2, $BC, $D1, $FF, $00, $E7,
+    $9B, $7E, $94, $7F, $C2, $BC, $D1, $FF, $00, $E7, $9B, $7E, $95, $D1, $D1, $40,
+    $1C, $E7, $FC, $2B, $CD, $1F, $FE, $79, $B7, $E9, $47, $FC, $2B, $CD, $1F, $FE,
+    $79, $B7, $E9, $5D, $1D, $14, $01, $CE, $7F, $C2, $BC, $D1, $FF, $00, $E7, $9B,
+    $7E, $94, $7F, $C2, $BC, $D1, $FF, $00, $E7, $9B, $7E, $95, $D1, $D1, $40, $1C,
+    $E7, $FC, $2B, $CD, $1F, $FE, $79, $B7, $E9, $5B, $7E, $10, $F8, $6B, $A1, $1B,
+    $8B, $CB, $C7, $85, $9D, $EC, $ED, $FC, $E8, $94, $91, $8D, $DB, $D5, $79, $FC,
+    $18, $FE, $38, $AB, $15, $BD, $E1, $1F, $F5, $1A, $C7, $FD, $78, $FF, $00, $ED,
+    $58, $E8, $03, $CE, $3E, $18, $7F, $C8, $AD, $17, $FB, $C6, $BA, $9A, $E5, $BE,
+    $18, $7F, $C8, $AD, $17, $FB, $C6, $BA, $9A, $00, $28, $A2, $8A, $00, $28, $A2,
+    $8A, $00, $28, $A2, $8A, $00, $28, $A2, $8A, $00, $28, $A2, $8A, $00, $28, $A2,
+    $8A, $00, $28, $A2, $8A, $00, $28, $A2, $8A, $00, $28, $A2, $8A, $00, $28, $A2,
+    $8A, $00, $28, $A2, $8A, $00, $28, $A2, $8A, $00, $28, $A2, $8A, $00, $28, $A2,
+    $8A, $00, $28, $A2, $8A, $00, $28, $A2, $8A, $00, $28, $A2, $8A, $00, $28, $A2,
+    $8A, $00, $2B, $7B, $C2, $3F, $EA, $35, $8F, $FA, $F1, $FF, $00, $DA, $B1, $D6,
+    $0D, $6F, $78, $47, $FD, $46, $B1, $FF, $00, $5E, $3F, $FB, $56, $3A, $00, $F3,
+    $8F, $86, $1F, $F2, $2B, $45, $FE, $F1, $AE, $A6, $B9, $6F, $86, $1F, $F2, $2B,
+    $45, $FE, $F1, $AE, $A6, $80, $0A, $28, $A2, $80, $0A, $28, $A2, $80, $0A, $28,
+    $A2, $80, $0A, $28, $A2, $80, $0A, $28, $A2, $80, $0A, $28, $A2, $80, $0A, $28,
+    $A2, $80, $0A, $28, $A2, $80, $0A, $28, $A2, $80, $0A, $28, $A2, $80, $0A, $28,
+    $A2, $80, $0A, $28, $A2, $80, $0A, $28, $A2, $80, $0A, $28, $A2, $80, $0A, $28,
+    $A2, $80, $0A, $28, $A2, $80, $0A, $28, $A2, $80, $0A, $28, $A2, $80, $0A, $DE,
+    $F0, $8F, $FA, $8D, $63, $FE, $BC, $7F, $F6, $AC, $75, $83, $5B, $DE, $11, $FF,
+    $00, $51, $AC, $7F, $D7, $8F, $FE, $D5, $8E, $80, $3C, $E3, $E1, $87, $FC, $8A,
+    $D1, $7F, $BC, $6B, $A9, $AE, $5B, $E1, $87, $FC, $8A, $D1, $7F, $BC, $6B, $A9,
+    $A0, $02, $8A, $28, $A0, $02, $8A, $28, $A0, $02, $8A, $28, $A0, $02, $8A, $28,
+    $A0, $02, $8A, $28, $A0, $02, $8A, $28, $A0, $02, $8A, $28, $A0, $02, $8A, $28,
+    $A0, $02, $8A, $28, $A0, $02, $8A, $28, $A0, $02, $8A, $28, $A0, $02, $8A, $28,
+    $A0, $02, $8A, $28, $A0, $02, $8A, $28, $A0, $02, $8A, $28, $A0, $02, $8A, $28,
+    $A0, $02, $8A, $28, $A0, $02, $8A, $28, $A0, $02, $B7, $BC, $23, $FE, $A3, $58,
+    $FF, $00, $AF, $1F, $FD, $AB, $1D, $60, $D6, $F7, $84, $7F, $D4, $6B, $1F, $F5,
+    $E3, $FF, $00, $B5, $63, $A0, $0F, $38, $F8, $61, $FF, $00, $22, $B4, $5F, $EF,
+    $1A, $EA, $6B, $96, $F8, $61, $FF, $00, $22, $B4, $5F, $EF, $1A, $EA, $68, $00,
+    $A2, $8A, $28, $00, $A2, $8A, $28, $00, $A2, $8A, $28, $00, $A2, $8A, $28, $00,
+    $A2, $8A, $28, $00, $A2, $8A, $28, $00, $A2, $8A, $28, $00, $A2, $8A, $28, $00,
+    $A2, $8A, $28, $00, $A2, $8A, $28, $00, $A2, $8A, $28, $00, $A2, $8A, $28, $00,
+    $A2, $8A, $28, $00, $A2, $8A, $28, $00, $A2, $8A, $28, $00, $A2, $8A, $28, $00,
+    $A2, $8A, $28, $00, $A2, $8A, $28, $00, $AD, $EF, $08, $FF, $00, $A8, $D6, $3F,
+    $EB, $C7, $FF, $00, $6A, $C7, $58, $35, $BD, $E1, $1F, $F5, $1A, $C7, $FD, $78,
+    $FF, $00, $ED, $58, $E8, $03, $CE, $3E, $18, $7F, $C8, $AD, $17, $FB, $C6, $BA,
+    $9A, $E5, $BE, $18, $7F, $C8, $AD, $17, $FB, $C6, $BA, $9A, $00, $28, $A2, $8A,
+    $00, $28, $A2, $8A, $00, $28, $A2, $8A, $00, $28, $A2, $8A, $00, $28, $A2, $8A,
+    $00, $28, $A2, $8A, $00, $28, $A2, $8A, $00, $28, $A2, $8A, $00, $28, $A2, $8A,
+    $00, $28, $A2, $8A, $00, $28, $A2, $8A, $00, $28, $A2, $8A, $00, $28, $A2, $8A,
+    $00, $28, $A2, $8A, $00, $28, $A2, $8A, $00, $28, $A2, $8A, $00, $28, $A2, $8A,
+    $00, $28, $A2, $8A, $00, $2B, $7B, $C2, $3F, $EA, $35, $8F, $FA, $F1, $FF, $00,
+    $DA, $B1, $D6, $0D, $6F, $78, $47, $FD, $46, $B1, $FF, $00, $5E, $3F, $FB, $56,
+    $3A, $00, $F3, $8F, $86, $1F, $F2, $2B, $45, $FE, $F1, $AE, $A6, $B9, $6F, $86,
+    $1F, $F2, $2B, $45, $FE, $F1, $AE, $A6, $80, $0A, $28, $A2, $80, $0A, $28, $A2,
+    $80, $0A, $28, $A2, $80, $0A, $28, $A2, $80, $0A, $28, $A2, $80, $0A, $28, $A2,
+    $80, $0A, $28, $A2, $80, $0A, $28, $A2, $80, $0A, $28, $A2, $80, $0A, $28, $A2,
+    $80, $0A, $28, $A2, $80, $0A, $28, $A2, $80, $0A, $28, $A2, $80, $0A, $28, $A2,
+    $80, $0A, $28, $A2, $80, $0A, $28, $A2, $80, $0A, $28, $A2, $80, $0A, $28, $A2,
+    $80, $0A, $DE, $F0, $8F, $FA, $8D, $63, $FE, $BC, $7F, $F6, $AC, $75, $83, $5B,
+    $DE, $11, $FF, $00, $51, $AC, $7F, $D7, $8F, $FE, $D5, $8E, $80, $3C, $E3, $E1,
+    $87, $FC, $8A, $D1, $7F, $BC, $6B, $A9, $AE, $5B, $E1, $87, $FC, $8A, $D1, $7F,
+    $BC, $6B, $A9, $A0, $02, $8A, $28, $A0, $02, $8A, $28, $A0, $02, $8A, $28, $A0,
+    $02, $8A, $28, $A0, $02, $8A, $28, $A0, $02, $8A, $28, $A0, $02, $8A, $28, $A0,
+    $02, $8A, $28, $A0, $02, $8A, $28, $A0, $02, $8A, $28, $A0, $02, $8A, $28, $A0,
+    $02, $8A, $28, $A0, $02, $8A, $28, $A0, $02, $8A, $28, $A0, $02, $8A, $28, $A0,
+    $02, $8A, $28, $A0, $02, $8A, $28, $A0, $02, $8A, $28, $A0, $02, $B7, $BC, $23,
+    $FE, $A3, $58, $FF, $00, $AF, $1F, $FD, $AB, $1D, $60, $D6, $F7, $84, $7F, $D4,
+    $6B, $1F, $F5, $E3, $FF, $00, $B5, $63, $A0, $0F, $38, $F8, $61, $FF, $00, $22,
+    $B4, $5F, $EF, $1A, $EA, $6A, $97, $83, $E1, $4D, $0B, $41, $82, $DA, $CD, $10,
+    $21, $1B, $89, $78, $D5, $C9, $3F, $52, $3F, $4A, $D7, $FE, $D4, $B9, $FF, $00,
+    $A6, $1F, $F7, $E1, $3F, $C2, $80, $2A, $D1, $56, $BF, $B5, $2E, $7F, $E9, $87,
+    $FD, $F8, $4F, $F0, $A3, $FB, $52, $E7, $FE, $98, $7F, $DF, $84, $FF, $00, $0A,
+    $00, $AB, $45, $5A, $FE, $D4, $B9, $FF, $00, $A6, $1F, $F7, $E1, $3F, $C2, $8F,
+    $ED, $4B, $9F, $FA, $61, $FF, $00, $7E, $13, $FC, $28, $02, $AD, $15, $6B, $FB,
+    $52, $E7, $FE, $98, $7F, $DF, $84, $FF, $00, $0A, $3F, $B5, $2E, $7F, $E9, $87,
+    $FD, $F8, $4F, $F0, $A0, $0A, $B4, $55, $AF, $ED, $4B, $9F, $FA, $61, $FF, $00,
+    $7E, $13, $FC, $28, $FE, $D4, $B9, $FF, $00, $A6, $1F, $F7, $E1, $3F, $C2, $80,
+    $2A, $D1, $56, $BF, $B5, $2E, $7F, $E9, $87, $FD, $F8, $4F, $F0, $A3, $FB, $52,
+    $E7, $FE, $98, $7F, $DF, $84, $FF, $00, $0A, $00, $AB, $45, $5A, $FE, $D4, $B9,
+    $FF, $00, $A6, $1F, $F7, $E1, $3F, $C2, $8F, $ED, $4B, $9F, $FA, $61, $FF, $00,
+    $7E, $13, $FC, $28, $02, $AD, $15, $6B, $FB, $52, $E7, $FE, $98, $7F, $DF, $84,
+    $FF, $00, $0A, $3F, $B5, $2E, $7F, $E9, $87, $FD, $F8, $4F, $F0, $A0, $0A, $B4,
+    $55, $AF, $ED, $4B, $9F, $FA, $61, $FF, $00, $7E, $13, $FC, $28, $FE, $D4, $B9,
+    $FF, $00, $A6, $1F, $F7, $E1, $3F, $C2, $80, $2A, $D1, $56, $BF, $B5, $2E, $7F,
+    $E9, $87, $FD, $F8, $4F, $F0, $A3, $FB, $52, $E7, $FE, $98, $7F, $DF, $84, $FF,
+    $00, $0A, $00, $AB, $45, $5A, $FE, $D4, $B9, $FF, $00, $A6, $1F, $F7, $E1, $3F,
+    $C2, $8F, $ED, $4B, $9F, $FA, $61, $FF, $00, $7E, $13, $FC, $28, $02, $AD, $15,
+    $6B, $FB, $52, $E7, $FE, $98, $7F, $DF, $84, $FF, $00, $0A, $3F, $B5, $2E, $7F,
+    $E9, $87, $FD, $F8, $4F, $F0, $A0, $0A, $B4, $55, $AF, $ED, $4B, $9F, $FA, $61,
+    $FF, $00, $7E, $13, $FC, $28, $FE, $D4, $B9, $FF, $00, $A6, $1F, $F7, $E1, $3F,
+    $C2, $80, $2A, $D1, $56, $BF, $B5, $2E, $7F, $E9, $87, $FD, $F8, $4F, $F0, $A3,
+    $FB, $52, $E7, $FE, $98, $7F, $DF, $84, $FF, $00, $0A, $00, $AB, $45, $5A, $FE,
+    $D4, $B9, $FF, $00, $A6, $1F, $F7, $E1, $3F, $C2, $8F, $ED, $4B, $9F, $FA, $61,
+    $FF, $00, $7E, $13, $FC, $28, $02, $AD, $15, $6B, $FB, $52, $E7, $FE, $98, $7F,
+    $DF, $84, $FF, $00, $0A, $3F, $B5, $2E, $7F, $E9, $87, $FD, $F8, $4F, $F0, $A0,
+    $0A, $B4, $55, $AF, $ED, $4B, $9F, $FA, $61, $FF, $00, $7E, $13, $FC, $28, $FE,
+    $D4, $B9, $FF, $00, $A6, $1F, $F7, $E1, $3F, $C2, $80, $2A, $D1, $56, $BF, $B5,
+    $2E, $7F, $E9, $87, $FD, $F8, $4F, $F0, $A3, $FB, $52, $E7, $FE, $98, $7F, $DF,
+    $84, $FF, $00, $0A, $00, $AB, $45, $5A, $FE, $D4, $B9, $FF, $00, $A6, $1F, $F7,
+    $E1, $3F, $C2, $8F, $ED, $4B, $9F, $FA, $61, $FF, $00, $7E, $13, $FC, $28, $02,
+    $AD, $6F, $78, $47, $FD, $46, $B1, $FF, $00, $5E, $3F, $FB, $56, $3A, $CB, $FE,
+    $D4, $B9, $FF, $00, $A6, $1F, $F7, $E1, $3F, $C2, $B5, $BC, $27, $AA, $DC, $4D,
+    $AC, $C3, $A7, $C8, $21, $36, $F7, $E4, $5B, $4E, $A2, $14, $04, $A9, $60, $72,
+    $08, $19, $04, $10, $08, $23, $D3, $07, $20, $90, $40, $3F, $FF, $D9
+  );
+
+  MSG_DEFAULT_BTNS_PNG: array[0..292] of Byte = (
+    $89, $50, $4E, $47, $0D, $0A, $1A, $0A, $00, $00, $00, $0D, $49, $48, $44, $52,
+    $00, $00, $00, $F0, $00, $00, $00, $19, $08, $02, $00, $00, $00, $80, $7C, $34,
+    $8F, $00, $00, $00, $EC, $49, $44, $41, $54, $78, $DA, $ED, $DB, $B1, $09, $83,
+    $40, $14, $87, $F1, $67, $10, $D1, $CE, $94, $29, $AE, $11, $04, $11, $AE, $71,
+    $04, $CB, $5B, $21, $43, $B8, $46, $A6, $B1, $74, $0C, $EB, $03, $C1, $C6, $C2,
+    $52, $47, $48, $61, $08, $22, $19, $20, $DC, $FB, $7E, $95, $ED, $9F, $F7, $81,
+    $D5, $45, $5D, $D7, $89, $26, $75, $DF, $AB, $DA, $6B, $AD, $55, $B5, $37, $16,
+    $11, $EF, $BD, $86, $A9, $49, $92, $78, $EF, $6B, $91, $6D, $59, $94, $5C, $77,
+    $10, $79, $59, $BB, $8D, $A3, $8A, $B5, $59, $36, $AC, $6B, $7C, $7C, $CF, $F3,
+    $1C, $FC, $DE, $A2, $28, $CE, $97, $0E, $9E, $3B, $97, $BD, $EF, $4A, $F6, $C6,
+    $3F, $EF, $1D, $9E, $AA, $AA, $2E, $3F, $22, $17, $F4, $75, $EF, $C6, $5C, $7E,
+    $44, $2E, $CF, $43, $DE, $DB, $34, $C7, $8F, $E8, $26, $40, $40, $08, $1A, $04,
+    $0D, $10, $34, $40, $D0, $00, $41, $83, $A0, $01, $82, $06, $08, $1A, $20, $68,
+    $80, $A0, $41, $D0, $00, $41, $03, $04, $0D, $10, $34, $40, $D0, $20, $68, $80,
+    $A0, $01, $F9, $8F, $47, $B2, $22, $E2, $9C, $53, $35, $FB, $69, $8C, $AE, $BD,
+    $6D, $AB, $2B, $68, $25, $0F, $BF, $BF, $F4, $3C, $FC, $FE, $EC, $55, $F2, $F0,
+    $5B, $24, $2A, $CB, $52, $D5, $69, $1F, $D3, $A4, $6A, $AF, $4D, $53, $55, $7B,
+    $DF, $74, $81, $2F, $DE, $6A, $97, $66, $B0, $00, $00, $00, $00, $49, $45, $4E,
+    $44, $AE, $42, $60, $82
+  );
 
 type
   TEditStreamCallback = function(dwCookie: DWORD_PTR; pbBuff: PByte; cb: LONG; var pcb: LONG): DWORD; stdcall;
@@ -122,6 +309,7 @@ type
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure FormKeyPress(Sender: TObject; var Key: Char);
     procedure InputEditKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure LoadDefaultAssets;
     procedure CalculatePositions;
     constructor CreateMsg;
   end;
@@ -217,7 +405,7 @@ constructor TMyButton.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
   Width := 80;
-  Height := 26;
+  Height := 25;
   FHasImages := False;
   FTransp := False;
   FHovered := False;
@@ -225,8 +413,9 @@ begin
   FHotKey := #0;
   Font.Name := 'MS Sans Serif';
   Font.Size := 8;
-  Font.Color := clBlack;
-  FMouseColor := clBlack;
+  Font.Color := clWhite;
+  Font.Style := [fsBold];
+  FMouseColor := clWhite;
 end;
 
 destructor TMyButton.Destroy;
@@ -367,12 +556,69 @@ end;
 
 { TMessageForm }
 
+procedure TMessageForm.LoadDefaultAssets;
+var
+  ms: TMemoryStream;
+  jpg: TJPEGImage;
+  png: TPortableNetworkGraphic;
+  stripBmp: TBitmap;
+  b0, b1, b2: TBitmap;
+  i: Integer;
+begin
+  { Load authentic gm81.exe 320x140 beveled gray background }
+  ms := TMemoryStream.Create;
+  jpg := TJPEGImage.Create;
+  try
+    ms.WriteBuffer(MSG_DEFAULT_BG_JPG[0], SizeOf(MSG_DEFAULT_BG_JPG));
+    ms.Position := 0;
+    jpg.LoadFromStream(ms);
+    BackImg.Picture.Bitmap.Assign(jpg);
+    BackImg.Visible := True;
+    BackImg.SendToBack;
+  finally
+    jpg.Free;
+    ms.Free;
+  end;
+
+  { Load authentic gm81.exe 3-state 80x25 button bitmaps (gray / dark red / red) }
+  ms := TMemoryStream.Create;
+  png := TPortableNetworkGraphic.Create;
+  stripBmp := TBitmap.Create;
+  b0 := TBitmap.Create;
+  b1 := TBitmap.Create;
+  b2 := TBitmap.Create;
+  try
+    ms.WriteBuffer(MSG_DEFAULT_BTNS_PNG[0], SizeOf(MSG_DEFAULT_BTNS_PNG));
+    ms.Position := 0;
+    png.LoadFromStream(ms);
+    stripBmp.Assign(png);
+
+    b0.SetSize(80, 25);
+    b0.Canvas.CopyRect(Rect(0, 0, 80, 25), stripBmp.Canvas, Rect(0, 0, 80, 25));
+    b1.SetSize(80, 25);
+    b1.Canvas.CopyRect(Rect(0, 0, 80, 25), stripBmp.Canvas, Rect(80, 0, 160, 25));
+    b2.SetSize(80, 25);
+    b2.Canvas.CopyRect(Rect(0, 0, 80, 25), stripBmp.Canvas, Rect(160, 0, 240, 25));
+
+    for i := 1 to 3 do
+      Btns[i].SetImages(b0, b1, b2, False);
+  finally
+    b2.Free;
+    b1.Free;
+    b0.Free;
+    stripBmp.Free;
+    png.Free;
+    ms.Free;
+  end;
+end;
+
 constructor TMessageForm.CreateMsg;
 var
   i: Integer;
 begin
   inherited CreateNew(nil, 0);
-  BorderStyle := bsDialog;
+  { Matches gm81.exe TMESSAGEFORM.dfm: borderless by default }
+  BorderStyle := bsNone;
   Position := poDesigned;
   FormStyle := fsStayOnTop;
   Color := clBtnFace;
@@ -389,10 +635,9 @@ begin
 
   BackImg := TImage.Create(Self);
   BackImg.Parent := Self;
-  BackImg.Left := 0;
-  BackImg.Top := 0;
-  BackImg.AutoSize := True;
-  BackImg.Visible := False;
+  BackImg.Align := alClient;
+  BackImg.Stretch := True;
+  BackImg.Visible := True;
 
   MsgLabel := TLabel.Create(Self);
   MsgLabel.Parent := Self;
@@ -404,7 +649,7 @@ begin
   MsgLabel.Transparent := True;
   MsgLabel.Font.Name := 'MS Sans Serif';
   MsgLabel.Font.Size := 8;
-  MsgLabel.Font.Color := clBlack;
+  MsgLabel.Font.Color := clWhite;
 
   InputEdit := TEdit.Create(Self);
   InputEdit.Parent := Self;
@@ -413,10 +658,10 @@ begin
   InputEdit.Width := 272;
   InputEdit.Height := 21;
   InputEdit.Visible := False;
-  InputEdit.Color := clWhite;
+  InputEdit.Color := TColor($003C3C3C);
   InputEdit.Font.Name := 'MS Sans Serif';
   InputEdit.Font.Size := 8;
-  InputEdit.Font.Color := clBlack;
+  InputEdit.Font.Color := clWhite;
   InputEdit.OnKeyDown := InputEditKeyDown;
 
   for i := 1 to 3 do
@@ -427,6 +672,8 @@ begin
     Btns[i].OnClick := ButtonClick;
     Btns[i].Visible := False;
   end;
+
+  LoadDefaultAssets;
 end;
 
 procedure TMessageForm.ButtonClick(Sender: TObject);
@@ -478,6 +725,24 @@ begin
       Close;
     end
     else if Btns[3].Visible then
+    begin
+      ResultBtn := 3;
+      Close;
+    end;
+  end
+  else if (ssAlt in Shift) and (Key <> 0) then
+  begin
+    if Btns[1].Visible and (Btns[1].HotKey = UpCase(Chr(Key and $FF))) then
+    begin
+      ResultBtn := 1;
+      Close;
+    end
+    else if Btns[2].Visible and (Btns[2].HotKey = UpCase(Chr(Key and $FF))) then
+    begin
+      ResultBtn := 2;
+      Close;
+    end
+    else if Btns[3].Visible and (Btns[3].HotKey = UpCase(Chr(Key and $FF))) then
     begin
       ResultBtn := 3;
       Close;
@@ -564,10 +829,9 @@ begin
     h := MsgLabel.Height + Btns[1].Height + 48;
     if InputEdit.Visible then
       h := h + InputEdit.Height + 16;
-    if BackImg.Visible and (BackImg.Picture.Height > h) then
-      h := BackImg.Picture.Height;
   end;
   ClientHeight := h;
+  BackImg.SendToBack;
 
   Btns[1].Left := 24;
   Btns[1].Top := ClientHeight - 16 - Btns[1].Height;
@@ -656,11 +920,6 @@ begin
       SetFormLayeredColorKey(f, True, bmp.Canvas.Pixels[0, bmp.Height - 1])
     else
       SetFormLayeredColorKey(f, False, 0);
-  end
-  else
-  begin
-    f.BackImg.Visible := False;
-    SetFormLayeredColorKey(f, False, 0);
   end;
 end;
 
