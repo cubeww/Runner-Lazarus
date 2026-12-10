@@ -9,7 +9,7 @@ procedure InitMiscFunctions;
 implementation
 
 uses
-  SysUtils, DateUtils, Clipbrd, Forms,
+  Windows, SysUtils, DateUtils, Clipbrd, Forms,
   Code_Main, Code_Function, Code_Error, Code_Exec, Code_Variable,
   Variable_Main, Instance_Class, Object_Class, Object_Main,
   Event_Main, Run_Global, Support_DLL, Graphics_Window, Debug_Main;
@@ -608,9 +608,49 @@ begin
 end;
 
 function F_SetProgramPriority(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  prio: Integer;
+  hThread: THandle;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  prio := Round(args[0].val);
+  hThread := GetCurrentThread;
+  case prio of
+    -3:
+      begin
+        SetPriorityClass(GetCurrentProcess, IDLE_PRIORITY_CLASS);
+        SetThreadPriority(hThread, THREAD_PRIORITY_IDLE);
+      end;
+    -2:
+      begin
+        SetPriorityClass(GetCurrentProcess, NORMAL_PRIORITY_CLASS);
+        SetThreadPriority(hThread, THREAD_PRIORITY_LOWEST);
+      end;
+    -1:
+      begin
+        SetPriorityClass(GetCurrentProcess, NORMAL_PRIORITY_CLASS);
+        SetThreadPriority(hThread, THREAD_PRIORITY_BELOW_NORMAL);
+      end;
+    1:
+      begin
+        SetPriorityClass(GetCurrentProcess, NORMAL_PRIORITY_CLASS);
+        SetThreadPriority(hThread, THREAD_PRIORITY_ABOVE_NORMAL);
+      end;
+    2:
+      begin
+        SetPriorityClass(GetCurrentProcess, HIGH_PRIORITY_CLASS);
+        SetThreadPriority(hThread, THREAD_PRIORITY_HIGHEST);
+      end;
+    3:
+      begin
+        SetPriorityClass(GetCurrentProcess, REALTIME_PRIORITY_CLASS);
+        SetThreadPriority(hThread, THREAD_PRIORITY_TIME_CRITICAL);
+      end;
+  else
+    SetPriorityClass(GetCurrentProcess, NORMAL_PRIORITY_CLASS);
+    SetThreadPriority(hThread, THREAD_PRIORITY_NORMAL);
+  end;
 end;
 
 function F_VariableGlobalExists(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;

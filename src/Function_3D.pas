@@ -11,7 +11,7 @@ implementation
 uses
   Graphics,
   Code_Main, Code_Function, Instance_Class,
-  Graphics_OpenGL, Graphics_3D, Graphics_3D_Model;
+  Graphics_Direct3D, Graphics_3D, Graphics_3D_Model;
 
 function F_D3DStart(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin

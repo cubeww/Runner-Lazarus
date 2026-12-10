@@ -6,8 +6,7 @@ unit Font_Class;
 interface
 
 uses
-  {$IFDEF WINDOWS}Windows,{$ENDIF}
-  SysUtils, Classes, Graphics, sdl, Support_Stream;
+  Windows, SysUtils, Classes, Graphics, Support_Stream;
 
 type
   CFont = class
@@ -32,7 +31,6 @@ type
     s_bytes: array of Byte;
     s_tex: Integer;
     s_maxheight: Integer;
-    s_surf: PSDL_Surface;
 
     procedure CreateIt;
     function GetFont: TFont;
@@ -47,15 +45,12 @@ type
     destructor Destroy; override;
     procedure InitTexture;
     procedure FreeTexture;
-    procedure BeginTexParams;
-    procedure EndTexParams;
     procedure Draw_String(x, y: Real; str: string; col: TColor; alpha: Real);
     procedure Draw_String_Transformed(x, y: Real; str: string; xscale, yscale, angle: Real; col: TColor; alpha: Real);
     procedure Draw_String_Color(x, y: Real; str: string; c1, c2, c3, c4: TColor; alpha: Real);
     procedure Draw_String_Transformed_Color(x, y: Real; str: string; xscale, yscale, angle: Real; c1, c2, c3, c4: TColor; alpha: Real);
     function TextWidth(str: string): Integer;
     function TextHeight(str: string): Integer;
-    function GetSDLSurface: PSDL_Surface;
 
     property name: string read s_name write s_name;
     property size: Integer read s_size write s_size;
@@ -67,149 +62,232 @@ type
     property bw: Integer read s_bw;
     property bh: Integer read s_bh;
     property tex: Integer read s_tex;
-    property surf: PSDL_Surface read s_surf;
   end;
 
 implementation
 
 uses
-  Types, Math, GraphType, IntfGraphics, GL,
-  Graphics_Bitmap32, Graphics_Texture, Graphics_OpenGL, Graphics_SDL,
-  Sprite_Class, Sprite_Main, Support_Color, logger;
+  Types, Math,
+  Graphics_Bitmap32, Graphics_Texture, Graphics_Direct3D,
+  Sprite_Class, Sprite_Main, Support_Color;
+
+const
+  GGO_GRAY8_BITMAP_VAL = 6;
 
 procedure CFont.CreateIt;
 var
   bmp: TBitmap;
   f: TFont;
-  c: TCanvas;
-  intf: TLazIntfImage;
-  p: PByte;
-  xx, yy, hh, i, j: Integer;
+  hdc: Windows.HDC;
+  tm: TTextMetricW;
+  mat2: TMat2;
+  gm: TGlyphMetrics;
+  order: array of Integer;
+  orderCount, i, j, k, ch, tmp: Integer;
+  bufSize, needed: DWORD;
+  spaceIncX, xOff: LongInt;
+  pvBuffer: PByte;
+  testW, testH, bestW, bestH: Integer;
+  xx, yy, rowH: Integer;
+  shrinkW: Boolean;
+  srcPitch, dstY, dstX, val: Integer;
+  pSrcRow, pDstRow: PByte;
 begin
   bmp := TBitmap.Create;
-  bmp.PixelFormat := pf24bit;
-  f := GetFont;
-  if s_antialias = 0 then
-    f.Quality := fqNonAntialiased
-  else
-    f.Quality := fqAntialiased;
-  bmp.Canvas.Font.Assign(f);
-  f.Free;
-  c := bmp.Canvas;
+  try
+    bmp.PixelFormat := pf24bit;
+    f := GetFont;
+    try
+      bmp.Canvas.Font.Assign(f);
+    finally
+      f.Free;
+    end;
+    hdc := bmp.Canvas.Handle;
+    FillChar(tm, SizeOf(tm), 0);
+    if not GetTextMetricsW(hdc, @tm) then
+      Exit;
 
-  s_bw := 64;
-  repeat
-    s_bw := s_bw * 2;
-    xx := 0;
-    yy := 0;
-    hh := c.TextHeight('W');
-    s_maxheight := hh;
-    for i := s_first to s_last do
+    FillChar(mat2, SizeOf(mat2), 0);
+    mat2.eM11.value := 1;
+    mat2.eM22.value := 1;
+
+    bufSize := $100000;
+    spaceIncX := 99999;
+    s_maxheight := -1;
+
+    for ch := s_first to s_last do
     begin
-      d_w[i] := c.TextWidth(Chr(i));
-      if s_italic then
-        d_w[i] := d_w[i] + (hh div 2) + 1;
-      d_shift[i] := d_w[i];
-      d_offset[i] := 0;
-      d_h[i] := hh;
-      if (xx > 0) and (xx + d_w[i] >= s_bw) then
+      FillChar(gm, SizeOf(gm), 0);
+      needed := GetGlyphOutlineW(hdc, UINT(ch), GGO_GRAY8_BITMAP_VAL, @gm, 0, nil, @mat2);
+      if (needed <> GDI_ERROR) and (needed > bufSize) then
+        bufSize := needed;
+      if ch = 32 then
       begin
-        xx := 0;
-        yy := yy + hh;
+        if gm.gmCellIncX <> 0 then
+          spaceIncX := gm.gmCellIncX
+        else if tm.tmMaxCharWidth <= tm.tmAveCharWidth then
+          spaceIncX := tm.tmMaxCharWidth
+        else
+          spaceIncX := tm.tmAveCharWidth;
       end;
-      d_x[i] := xx;
-      d_y[i] := yy;
-      xx := xx + d_w[i] + 1;
+      d_w[ch] := Integer(gm.gmBlackBoxX);
+      d_h[ch] := Integer(gm.gmBlackBoxY) + tm.tmAscent - gm.gmptGlyphOrigin.y;
+      if d_h[ch] < 0 then d_h[ch] := 0;
+      if gm.gmptGlyphOrigin.x >= 0 then
+        xOff := 0
+      else
+        xOff := gm.gmptGlyphOrigin.x;
+      d_shift[ch] := gm.gmCellIncX - xOff;
+      d_offset[ch] := gm.gmptGlyphOrigin.x;
+      d_x[ch] := 0;
+      d_y[ch] := 0;
+      if d_h[ch] > s_maxheight then
+        s_maxheight := d_h[ch];
+      if (needed = 0) or (needed = GDI_ERROR) then
+      begin
+        d_shift[ch] := 0;
+        d_offset[ch] := 0;
+        d_w[ch] := 0;
+        d_h[ch] := 0;
+      end;
     end;
-    s_bh := yy + hh;
-  until s_bh <= s_bw;
 
-  SetLength(s_bytes, s_bw * s_bh);
-  bmp.Width := s_bw;
-  bmp.Height := s_bh;
+    if d_h[32] = 0 then
+      d_h[32] := tm.tmHeight;
+    if d_w[32] = 0 then
+    begin
+      if (spaceIncX = 0) or (spaceIncX = 99999) then
+      begin
+        FillChar(gm, SizeOf(gm), 0);
+        GetGlyphOutlineW(hdc, 32, GGO_GRAY8_BITMAP_VAL, @gm, 0, nil, @mat2);
+        if gm.gmCellIncX <> 0 then
+          spaceIncX := gm.gmCellIncX
+        else if tm.tmMaxCharWidth <= tm.tmAveCharWidth then
+          spaceIncX := tm.tmMaxCharWidth
+        else
+          spaceIncX := tm.tmAveCharWidth;
+      end;
+      d_w[32] := spaceIncX;
+      d_shift[32] := spaceIncX;
+    end;
+    if s_maxheight <= 0 then
+      s_maxheight := tm.tmHeight;
 
-  { First pass: white text on black background }
-  bmp.Canvas.Brush.Color := clBlack;
-  bmp.Canvas.Brush.Style := bsSolid;
-  bmp.Canvas.FillRect(bmp.Canvas.ClipRect);
-  bmp.Canvas.Font.Color := clWhite;
-  bmp.Canvas.Brush.Style := bsClear;
-  for i := s_first to s_last do
-    bmp.Canvas.TextOut(d_x[i], d_y[i], Chr(i));
+    { Sort characters by glyph area descending (matches gm81.exe sub_57DEDC / sub_57DEA4) }
+    SetLength(order, s_last - s_first + 1);
+    orderCount := 0;
+    for ch := s_first to s_last do
+    begin
+      order[orderCount] := ch;
+      Inc(orderCount);
+    end;
+    for i := 0 to orderCount - 2 do
+      for j := i + 1 to orderCount - 1 do
+        if (d_w[order[j]] * d_h[order[j]]) > (d_w[order[i]] * d_h[order[i]]) then
+        begin
+          tmp := order[i];
+          order[i] := order[j];
+          order[j] := tmp;
+        end;
 
-  intf := bmp.CreateIntfImage;
-  if intf.DataDescription.BitsPerPixel = 24 then
-  begin
-    for j := 0 to s_bh - 1 do
+    { Compute tightest power-of-two atlas dimensions (matches gm81.exe sub_57DA44) }
+    testW := 2048;
+    testH := 2048;
+    bestW := 2048;
+    bestH := 2048;
+    shrinkW := False;
+    while (testW >= 16) and (testH >= 16) do
     begin
-      p := PByte(intf.GetDataLineStart(j));
-      for i := 0 to s_bw - 1 do
-        s_bytes[j * s_bw + i] := (Integer(p[3 * i]) + Integer(p[3 * i + 1]) + Integer(p[3 * i + 2])) div 3;
+      xx := 0;
+      yy := 0;
+      rowH := 0;
+      for i := 0 to orderCount - 1 do
+      begin
+        ch := order[i];
+        if xx + d_w[ch] >= testW then
+        begin
+          xx := 0;
+          yy := yy + rowH + 2;
+          rowH := 0;
+        end;
+        if d_h[ch] > rowH then
+          rowH := d_h[ch];
+        xx := xx + d_w[ch] + 2;
+      end;
+      if yy + rowH > testH then
+        Break;
+      bestW := testW;
+      bestH := testH;
+      if shrinkW then
+      begin
+        testW := testW shr 1;
+        shrinkW := False;
+      end
+      else
+      begin
+        testH := testH shr 1;
+        shrinkW := True;
+      end;
     end;
-  end
-  else if intf.DataDescription.ByteOrder = riboMSBFirst then
-  begin
-    for j := 0 to s_bh - 1 do
-    begin
-      p := PByte(intf.GetDataLineStart(j));
-      for i := 0 to s_bw - 1 do
-        s_bytes[j * s_bw + i] := (Integer(p[4 * i + 1]) + Integer(p[4 * i + 2]) + Integer(p[4 * i + 3])) div 3;
+
+    s_bw := bestW;
+    s_bh := bestH;
+    SetLength(s_bytes, s_bw * s_bh);
+    if s_bw * s_bh > 0 then
+      FillChar(s_bytes[0], s_bw * s_bh, 0);
+
+    GetMem(pvBuffer, bufSize);
+    try
+      xx := 0;
+      yy := 0;
+      rowH := 0;
+      for i := 0 to orderCount - 1 do
+      begin
+        ch := order[i];
+        if xx + d_w[ch] >= s_bw then
+        begin
+          xx := 0;
+          yy := yy + rowH + 2;
+          rowH := 0;
+        end;
+        FillChar(pvBuffer^, bufSize, 0);
+        FillChar(gm, SizeOf(gm), 0);
+        needed := GetGlyphOutlineW(hdc, UINT(ch), GGO_GRAY8_BITMAP_VAL, @gm, bufSize, pvBuffer, @mat2);
+        if d_h[ch] > rowH then
+          rowH := d_h[ch];
+        d_x[ch] := xx;
+        d_y[ch] := yy;
+        if (ch <> 32) and (needed <> 0) and (needed <> GDI_ERROR) then
+        begin
+          srcPitch := (Integer(gm.gmBlackBoxX) + 3) and (not 3);
+          for j := 0 to Integer(gm.gmBlackBoxY) - 1 do
+          begin
+            dstY := yy + tm.tmAscent - gm.gmptGlyphOrigin.y + j;
+            if (dstY >= 0) and (dstY < s_bh) then
+            begin
+              pSrcRow := pvBuffer + j * srcPitch;
+              pDstRow := @s_bytes[dstY * s_bw];
+              for k := 0 to Integer(gm.gmBlackBoxX) - 1 do
+              begin
+                dstX := xx + k;
+                if (dstX >= 0) and (dstX < s_bw) then
+                begin
+                  val := Integer(pSrcRow[k]) * 4;
+                  if val > 255 then val := 255;
+                  pDstRow[dstX] := Byte(val);
+                end;
+              end;
+            end;
+          end;
+        end;
+        xx := xx + d_w[ch] + 2;
+      end;
+    finally
+      FreeMem(pvBuffer);
     end;
-  end
-  else
-  begin
-    for j := 0 to s_bh - 1 do
-    begin
-      p := PByte(intf.GetDataLineStart(j));
-      for i := 0 to s_bw - 1 do
-        s_bytes[j * s_bw + i] := (Integer(p[4 * i]) + Integer(p[4 * i + 1]) + Integer(p[4 * i + 2])) div 3;
-    end;
+  finally
+    bmp.Free;
   end;
-  intf.Free;
-
-  { Second pass: black text on white background }
-  bmp.Canvas.Brush.Color := clWhite;
-  bmp.Canvas.Brush.Style := bsSolid;
-  bmp.Canvas.FillRect(bmp.Canvas.ClipRect);
-  bmp.Canvas.Font.Color := clBlack;
-  bmp.Canvas.Brush.Style := bsClear;
-  for i := s_first to s_last do
-    bmp.Canvas.TextOut(d_x[i], d_y[i], Chr(i));
-
-  intf := bmp.CreateIntfImage;
-  if intf.DataDescription.BitsPerPixel = 24 then
-  begin
-    for j := 0 to s_bh - 1 do
-    begin
-      p := PByte(intf.GetDataLineStart(j));
-      for i := 0 to s_bw - 1 do
-        s_bytes[j * s_bw + i] := (Integer(s_bytes[j * s_bw + i]) + 255 -
-          ((Integer(p[3 * i]) + Integer(p[3 * i + 1]) + Integer(p[3 * i + 2])) div 3)) div 2;
-    end;
-  end
-  else if intf.DataDescription.ByteOrder = riboMSBFirst then
-  begin
-    for j := 0 to s_bh - 1 do
-    begin
-      p := PByte(intf.GetDataLineStart(j));
-      for i := 0 to s_bw - 1 do
-        s_bytes[j * s_bw + i] := (Integer(s_bytes[j * s_bw + i]) + 255 -
-          ((Integer(p[4 * i + 1]) + Integer(p[4 * i + 2]) + Integer(p[4 * i + 3])) div 3)) div 2;
-    end;
-  end
-  else
-  begin
-    for j := 0 to s_bh - 1 do
-    begin
-      p := PByte(intf.GetDataLineStart(j));
-      for i := 0 to s_bw - 1 do
-        s_bytes[j * s_bw + i] := (Integer(s_bytes[j * s_bw + i]) + 255 -
-          ((Integer(p[4 * i]) + Integer(p[4 * i + 1]) + Integer(p[4 * i + 2])) div 3)) div 2;
-    end;
-  end;
-  intf.Free;
-
-  bmp.Free;
 end;
 
 function CFont.GetFont: TFont;
@@ -217,6 +295,7 @@ begin
   Result := TFont.Create;
   Result.Name := s_name;
   Result.Size := s_size;
+  Result.CharSet := TFontCharSet(s_charset);
   Result.Style := [];
   if s_bold then
     Result.Style := Result.Style + [fsBold];
@@ -235,7 +314,6 @@ begin
 end;
 
 function CFont.ConvertToAnsi(const str: string): AnsiString;
-{$IFDEF WINDOWS}
 var
   ws: UnicodeString;
   cp, needed: Integer;
@@ -279,11 +357,6 @@ begin
   SetLength(Result, needed);
   WideCharToMultiByte(cp, 0, PWideChar(ws), Length(ws), PAnsiChar(Result), needed, nil, nil);
 end;
-{$ELSE}
-begin
-  Result := AnsiString(str);
-end;
-{$ENDIF}
 
 function CFont.IsSpriteFont: Boolean;
 begin
@@ -294,7 +367,6 @@ constructor CFont.Create;
 begin
   inherited Create;
   s_tex := -1;
-  s_surf := nil;
   Clear;
 end;
 
@@ -302,7 +374,6 @@ constructor CFont.CreateFont(aname: string; asize: Integer; abold, aitalic: Bool
 begin
   inherited Create;
   s_tex := -1;
-  s_surf := nil;
   Clear;
   s_name := aname;
   s_size := asize;
@@ -322,7 +393,6 @@ var
 begin
   inherited Create;
   s_tex := -1;
-  s_surf := nil;
   Clear;
   if Sprite_Exists(spr) then
   begin
@@ -423,10 +493,7 @@ procedure CFont.InitTexture;
 begin
   FreeTexture;
   if (s_spr < 0) and (s_name <> '') then
-  begin
     s_tex := GR_Texture_Create_Bytes(s_bw, s_bh, s_bytes);
-    s_surf := GetSDLSurface;
-  end;
 end;
 
 procedure CFont.FreeTexture;
@@ -434,26 +501,6 @@ begin
   if s_tex >= 0 then
     GR_Texture_Free(s_tex);
   s_tex := -1;
-  try
-    if s_surf <> nil then
-    begin
-      SDL_FreeSurface(s_surf);
-      s_surf := nil;
-    end;
-  except
-  end;
-end;
-
-procedure CFont.BeginTexParams;
-begin
-  glEnable(GL_BLEND);
-  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-  GR_D3D_Set_Texture_Interpolation(GR_D3D_Get_Texture_Interpolation);
-end;
-
-procedure CFont.EndTexParams;
-begin
-  glDisable(GL_BLEND);
 end;
 
 procedure CFont.Draw_String(x, y: Real; str: string; col: TColor; alpha: Real);
@@ -488,13 +535,11 @@ var
 
 begin
   astr := ConvertToAnsi(str);
-  BeginTexParams;
   for i := 1 to Length(astr) do
   begin
     Draw_Char(astr[i]);
     x := x + GetShift(astr[i]);
   end;
-  EndTexParams;
 end;
 
 procedure CFont.Draw_String_Transformed(x, y: Real; str: string; xscale, yscale, angle: Real; col: TColor; alpha: Real);
@@ -532,7 +577,6 @@ var
 
 begin
   astr := ConvertToAnsi(str);
-  BeginTexParams;
   ss := Sin(angle * Pi / 180.0);
   cc := Cos(angle * Pi / 180.0);
   for i := 1 to Length(astr) do
@@ -541,7 +585,6 @@ begin
     x := x + GetShift(astr[i]) * cc * xscale;
     y := y - GetShift(astr[i]) * ss * xscale;
   end;
-  EndTexParams;
 end;
 
 procedure CFont.Draw_String_Color(x, y: Real; str: string; c1, c2, c3, c4: TColor; alpha: Real);
@@ -579,7 +622,6 @@ var
 
 begin
   astr := ConvertToAnsi(str);
-  BeginTexParams;
   tw := TextWidth(str);
   if tw = 0 then tw := 1;
   pos := 0.0;
@@ -593,7 +635,6 @@ begin
     x := x + GetShift(astr[i]);
     pos := pos + GetShift(astr[i]);
   end;
-  EndTexParams;
 end;
 
 procedure CFont.Draw_String_Transformed_Color(x, y: Real; str: string; xscale, yscale, angle: Real; c1, c2, c3, c4: TColor; alpha: Real);
@@ -632,7 +673,6 @@ var
 
 begin
   astr := ConvertToAnsi(str);
-  BeginTexParams;
   tw := TextWidth(str);
   if tw = 0 then tw := 1;
   pos := 0.0;
@@ -649,7 +689,6 @@ begin
     y := y - GetShift(astr[i]) * ss * xscale;
     pos := pos + GetShift(astr[i]);
   end;
-  EndTexParams;
 end;
 
 function CFont.TextWidth(str: string): Integer;
@@ -669,25 +708,6 @@ begin
     Result := s_maxheight
   else
     Result := d_h[s_first];
-end;
-
-function CFont.GetSDLSurface: PSDL_Surface;
-var
-  bits: PDWordArray;
-  i, j: Integer;
-begin
-  Result := nil;
-  try
-    GetMem(bits, s_bw * s_bh * 4);
-    for j := 0 to s_bh - 1 do
-      for i := 0 to s_bw - 1 do
-        bits^[j * s_bw + i] := (LongWord(s_bytes[j * s_bw + i]) shl 24) + $FFFFFF;
-    Result := Graphics_CreateSDLSurfaceFromWordArray(bits, s_bw, s_bh, True);
-    FreeMem(bits);
-  except
-    on E: Exception do
-      Log.LogError('Failed to Convert SDL Surface. Error' + E.Message, 'CFont.GetSDLSurface');
-  end;
 end;
 
 end.

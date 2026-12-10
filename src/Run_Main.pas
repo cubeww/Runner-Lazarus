@@ -4,6 +4,21 @@ unit Run_Main;
 
 interface
 
+uses
+  Windows, Messages, Classes, Forms;
+
+type
+  TRunnerForm = class(TForm)
+  protected
+    procedure WMSysCommand(var Msg: TWMSysCommand); message WM_SYSCOMMAND;
+    procedure WMEraseBkgnd(var Msg: TWMEraseBkgnd); message WM_ERASEBKGND;
+  public
+    constructor Create(AOwner: TComponent); override;
+  end;
+
+var
+  RunnerForm: TRunnerForm = nil;
+
 procedure Run_Start;
 procedure Run_Stop;
 procedure Run_Pause;
@@ -13,18 +28,50 @@ procedure Run_ProcessMessages;
 implementation
 
 uses
-  SysUtils, Math, sdl, logger,
+  SysUtils, Math, logger,
   Run_Global, Run_Command, Run_Handle,
   Instance_Class, Room_Class, Room_Main, Room_Draw,
   Object_Lists, Event_Main, Event_Action, Extension_Main,
   Variable_Main, Code_Main, Code_Exec, Code_Error,
-  IO_Main, Option_Main, Help_Main, Sound_Main,
-  Support_Various, Graphics_Window, Graphics_Display, Graphics_OpenGL, Graphics_Transition,
-  Particle_Main, Particle_Effect;
+  IO_Main, Option_Main, Help_Main, Sound_Main, Support_Message,
+  Support_Various, Graphics_Window, Graphics_Display, Graphics_Direct3D,
+  Graphics_Surface, Graphics_Transition,
+  Particle_Main, Particle_Effect, Debug_Main;
 
 var
   PersNumb: Integer = 0;
   PersInst: array of CInstance;
+
+{ TRunnerForm }
+
+constructor TRunnerForm.Create(AOwner: TComponent);
+begin
+  inherited CreateNew(AOwner, 0);
+  { LCL Win32 defaults TForm.DoubleBuffered to True, which BitBlts a blank
+    COLOR_BTNFACE offscreen buffer over the D3D8 viewport on every WM_PAINT
+    (e.g. when the first keypress triggers WM_UPDATEUISTATE). }
+  DoubleBuffered := False;
+end;
+
+procedure TRunnerForm.WMEraseBkgnd(var Msg: TWMEraseBkgnd);
+begin
+  { FormPaint draws the letterbox bands and presents the D3D8 backbuffer directly. }
+  Msg.Result := 1;
+end;
+
+procedure TRunnerForm.WMSysCommand(var Msg: TWMSysCommand);
+var
+  cmd: Cardinal;
+begin
+  cmd := Msg.CmdType and $FFF0;
+  if Option_DisableScreensaver and
+     ((cmd = SC_SCREENSAVE) or (cmd = SC_MONITORPOWER)) then
+  begin
+    Msg.Result := -1;
+    Exit;
+  end;
+  inherited;
+end;
 
 function HandleSpecialKeys: Boolean;
 var
@@ -64,10 +111,6 @@ begin
     while FileExists('screenshot' + IntToStr(i) + '.png') do
       Inc(i);
     Command_Screenshot('screenshot' + IntToStr(i) + '.png');
-  end
-  else
-  begin
-    Result := False;
   end;
 end;
 
@@ -155,7 +198,7 @@ begin
     if not code.Compile then
     begin
       Error_Show('COMPILATION ERROR in room script'#13 + Code_Error_String, False);
-      Log.LogError('COMPILATION ERROR in in room script', 'StartRoom');
+      Log.LogError('COMPILATION ERROR in room script', 'StartRoom');
     end
     else
     begin
@@ -182,6 +225,8 @@ var
   nr, i: Integer;
   inst: CInstance;
 begin
+  if Run_Room = nil then
+    Exit;
   GR_Transition_Start(Transition_Kind);
   Run_Room.RemoveMarked;
   nr := New_Room;
@@ -272,9 +317,20 @@ procedure DoAStep;
 var
   i: Integer;
   inst: CInstance;
+  frm: TForm;
 begin
+  if Help_IsVisible or Splash_IsVisible then
+    Exit;
+
+  frm := GR_Window_Get_Form;
+  if Option_Freeze and (frm <> nil) and (not frm.Active) then
+    Exit;
+
   if HandleSpecialKeys then
     Exit;
+
+  if (frm <> nil) and (not frm.Active) then
+    IO_Clear;
 
   for i := 0 to Run_Room.r_inumb - 1 do
   begin
@@ -284,24 +340,20 @@ begin
     inst.Set_PathPositionPrevious(inst.i_pathposition);
   end;
 
-  try
-    Others_HandleStep(1);
-    if New_Room <> -1 then Exit;
-    Others_HandleTimeLine;
-    if New_Room <> -1 then Exit;
-    Others_HandleAlarm;
-    if New_Room <> -1 then Exit;
-    Interaction_HandleKeyboard;
-    if New_Room <> -1 then Exit;
-    Interaction_HandleJoystick;
-    if New_Room <> -1 then Exit;
-    Interaction_HandleMouse;
-    if New_Room <> -1 then Exit;
-    Others_HandleStep(0);
-    if New_Room <> -1 then Exit;
-  except
-    Exit;
-  end;
+  Others_HandleStep(1);
+  if New_Room <> -1 then Exit;
+  Others_HandleTimeLine;
+  if New_Room <> -1 then Exit;
+  Others_HandleAlarm;
+  if New_Room <> -1 then Exit;
+  Interaction_HandleKeyboard;
+  if New_Room <> -1 then Exit;
+  Interaction_HandleJoystick;
+  if New_Room <> -1 then Exit;
+  Interaction_HandleMouse;
+  if New_Room <> -1 then Exit;
+  Others_HandleStep(0);
+  if New_Room <> -1 then Exit;
 
   for i := 0 to Run_Room.r_inumb - 1 do
   begin
@@ -337,8 +389,41 @@ begin
   end;
 
   Inc(Cursor_SubImage);
+  if DebugMode then
+    UpdateDebugInfo;
   IO_Start_Step;
+  GR_Surface_Update;
   Sound_Update;
+end;
+
+procedure DoOneStep;
+begin
+  Run_ProcessMessages;
+  DoAStep;
+  if (New_Room = -1) and Draw_Automatic then
+  begin
+    GR_D3D_Finish_Frame;
+    GR_D3D_Start_Frame;
+  end;
+
+  case New_Room of
+    -1: ;
+    -100, -400:
+      begin
+        Run_Running := False;
+        Exit;
+      end;
+    -200:
+      begin
+        EndGame;
+        StartGame;
+      end;
+    -300:
+      LoadGame;
+  else
+    SwitchRoom(New_Room);
+  end;
+  Run_ProcessMessages;
 end;
 
 procedure MainLoop;
@@ -346,67 +431,35 @@ var
   lasttime, curtime, waittime, fpstime: Int64;
   fpscnt: Integer;
 begin
-  Log.LogStatus('In Mainloop', 'MainLoop');
   case New_Room of
     -1: ;
     -100, -400:
       begin
-        Log.LogStatus('EndGame', 'MainLoop');
         Run_Running := False;
         Exit;
       end;
     -200:
       begin
-        Log.LogStatus('RestartGame', 'MainLoop');
         EndGame;
         StartGame;
       end;
     -300:
-      begin
-        Log.LogStatus('LoadGame', 'MainLoop');
-        LoadGame;
-      end;
+      LoadGame;
   else
-    Log.LogStatus('SwitchRoom to ' + IntToStr(New_Room), 'MainLoop');
     SwitchRoom(New_Room);
   end;
 
-  Log.LogStatus('InitTiming', 'MainLoop');
   Timing_Init;
   lasttime := Timing_Time;
   FPS := 0;
   fpscnt := 0;
   fpstime := lasttime;
+  Run_ProcessMessages;
 
-  while Run_Running do
+  while Run_Running and (not Run_Paused) do
   begin
     try
-      SDL_EnableUNICODE(1);
-      while SDL_PollEvent(@G_Event) = 1 do
-      begin
-        case G_Event.type_ of
-          SDL_QUITEV:
-            begin
-              Perform_Event_All(7, 30);
-              Run_Running := False;
-            end;
-          SDL_ACTIVEEVENT:
-            begin
-              if G_Event.active.gain = 0 then
-              begin
-                case G_Event.active.state of
-                  SDL_APPMOUSEFOCUS: ;
-                  SDL_APPINPUTFOCUS, SDL_APPACTIVE:
-                    if Option_Freeze then ;
-                  SDL_APPMOUSEFOCUS or SDL_APPINPUTFOCUS: ;
-                end;
-              end;
-            end;
-        else
-          G_InputManager.UpdateInputs(G_Event);
-        end;
-      end;
-      SDL_PumpEvents;
+      DoAStep;
 
       curtime := Timing_Time;
       if curtime < lasttime then
@@ -423,7 +476,7 @@ begin
 
       if lasttime < fpstime then
         fpstime := lasttime;
-      if (lasttime div 1000000) > (fpstime div 1000000) then
+      if (fpstime div 1000000) < (lasttime div 1000000) then
       begin
         FPS := fpscnt;
         fpscnt := 0;
@@ -431,46 +484,40 @@ begin
       end;
       Inc(fpscnt);
 
-      if not Run_Paused then
+      if (New_Room = -1) and Draw_Automatic then
       begin
-        DoAStep;
-        if (New_Room = -1) and Draw_Automatic then
+        GR_D3D_Finish_Frame;
+        if Display_Reset_Pending then
         begin
-          GR_D3D_Finish_Frame;
-          if Display_Reset_Pending then
-          begin
-            GR_Display_Reset;
-            Display_Reset_Pending := False;
-          end;
-          GR_D3D_Start_Frame;
+          GR_Display_Reset;
+          GR_D3D_Reset;
+          Display_Reset_Pending := False;
         end;
-
-        case New_Room of
-          -1: ;
-          -100, -400:
-            begin
-              Run_Running := False;
-              Exit;
-            end;
-          -200:
-            begin
-              EndGame;
-              StartGame;
-            end;
-          -300:
-            begin
-              LoadGame;
-            end;
-        else
-          SwitchRoom(New_Room);
-        end;
-
-        Run_Paused := Run_DoStep;
-        Run_DoStep := False;
+        GR_D3D_Start_Frame;
       end;
+
+      case New_Room of
+        -1: ;
+        -100, -400:
+          begin
+            Run_Running := False;
+            Exit;
+          end;
+        -200:
+          begin
+            EndGame;
+            StartGame;
+          end;
+        -300:
+          LoadGame;
+      else
+        SwitchRoom(New_Room);
+      end;
+
+      Run_ProcessMessages;
     except
       on E: Exception do
-        Log.LogError('Error : ' + E.Message + ' SDL Error : ' + string(SDL_GetError), 'MainLoop');
+        Log.LogError('Error: ' + E.Message, 'MainLoop');
     end;
   end;
 end;
@@ -480,63 +527,43 @@ begin
   if not Run_Running then
   begin
     Run_Running := True;
-    Log.LogStatus('Calling StartGame', 'Run_Start');
     StartGame;
   end;
+  Run_Running := True;
   Run_Paused := False;
-  Log.LogStatus('Calling MainLoop', 'Run_Start');
   MainLoop;
   if not Run_Running then
-  begin
-    Log.LogStatus('Calling EndGame', 'Run_Start');
     EndGame;
-  end;
 end;
 
 procedure Run_Stop;
 begin
+  if Run_Paused then
+    EndGame;
   Run_Running := False;
   Run_Paused := False;
 end;
 
 procedure Run_Pause;
 begin
-  Run_DoStep := True;
+  Run_Paused := True;
 end;
 
 procedure Run_Step;
 begin
-  Run_Paused := False;
-  Run_DoStep := True;
+  if Run_Running and Run_Paused then
+    DoOneStep;
 end;
 
 procedure Run_ProcessMessages;
+var
+  Msg: TMsg;
 begin
-  while SDL_PollEvent(@G_Event) = 1 do
+  while PeekMessageW(Msg, 0, 0, 0, PM_REMOVE) do
   begin
-    case G_Event.type_ of
-      SDL_QUITEV:
-        begin
-          Perform_Event_All(7, 30);
-          Run_Running := False;
-        end;
-      SDL_ACTIVEEVENT:
-        begin
-          if G_Event.active.gain = 0 then
-          begin
-            case G_Event.active.state of
-              SDL_APPMOUSEFOCUS: ;
-              SDL_APPINPUTFOCUS, SDL_APPACTIVE:
-                if Option_Freeze then ;
-              SDL_APPMOUSEFOCUS or SDL_APPINPUTFOCUS: ;
-            end;
-          end;
-        end;
-    else
-      G_InputManager.UpdateInputs(G_Event);
-    end;
+    TranslateMessage(Msg);
+    DispatchMessageW(Msg);
   end;
-  SDL_PumpEvents;
 end;
 
 end.

@@ -305,9 +305,9 @@ procedure Variable_BuiltIn_Init;
 implementation
 
 uses
-  Forms, sdl,
+  Windows, Forms,
   Room_Class, Room_Main, Run_Global, Run_Command, IO_Main, Event_Main, Option_Main,
-  Graphics_Window, Graphics_OpenGL, Graphics_Transition, Sprite_Class, Sprite_Main,
+  Graphics_Window, Graphics_Direct3D, Graphics_Transition, Sprite_Class, Sprite_Main,
   Background_Class, Background_Main, Support_File, Code_Error, Variable_Main;
 
 { ========================================================================= }
@@ -998,7 +998,7 @@ end;
 function GV_CurrentTime(inst: CInstance; ind: Integer; var val: RValue): Boolean;
 begin
   val.kind := VALUE_REAL;
-  val.val := SDL_GetTicks;
+  val.val := GetTickCount;
   Result := True;
 end;
 

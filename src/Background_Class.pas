@@ -55,7 +55,7 @@ type
 implementation
 
 uses
-  GL, sdl, Graphics_OpenGL, Graphics_SDL, Graphics_Texture, logger;
+  Graphics_Direct3D, Graphics_Texture, logger;
 
 function CBackground.GetWidth: Integer;
 begin
@@ -182,13 +182,6 @@ begin
   FreeTexture;
   if (i_bitmap <> nil) and i_bitmap.exist then
   begin
-    if i_bitmap.surface <> nil then
-    begin
-      SDL_FreeSurface(i_bitmap.surface);
-      i_bitmap.surface := nil;
-    end;
-    i_bitmap.surface := Graphics_CreateSDLSurfaceFromWordArray(
-      i_bitmap.bits, i_bitmap.width, i_bitmap.height, True);
     i_tex := GR_Texture_Create_Direct(i_bitmap);
     if i_tex = -1 then
       Log.LogWarning('Could not init texture', 'CBackground.InitTexture');
@@ -209,7 +202,6 @@ end;
 
 procedure CBackground.BeginTexParams;
 begin
-  glEnable(GL_BLEND);
   GR_D3D_Reset_BlendMode;
   GR_D3D_Set_Texture_Interpolation(GR_D3D_Get_Texture_Interpolation);
 end;

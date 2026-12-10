@@ -9,7 +9,7 @@ procedure InitInteractionFunctions;
 implementation
 
 uses
-  SysUtils, Graphics, Dialogs,
+  Windows, MMSystem, SysUtils, Graphics, Dialogs,
   Code_Main, Code_Function, Code_Error,
   Instance_Class, Sprite_Class, Sprite_Main, Background_Class, Background_Main,
   Help_Main, IO_Main, Graphics_Text,
@@ -34,6 +34,8 @@ function F_SplashSetSize(inst, other: CInstance; numb: Integer; args: array of R
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  Splash_Width := Round(args[0].val);
+  Splash_Height := Round(args[1].val);
 end;
 
 function F_SplashSetPosition(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -55,24 +57,28 @@ function F_SplashSetAdapt(inst, other: CInstance; numb: Integer; args: array of 
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  Splash_Adapt := args[0].val >= 0.5;
 end;
 
 function F_SplashSetBorder(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  Splash_Border := args[0].val >= 0.5;
 end;
 
 function F_SplashSetTop(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  Splash_Top := args[0].val >= 0.5;
 end;
 
 function F_SplashSetColor(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  Splash_Color := TColor(Round(args[0].val));
 end;
 
 function F_SplashSetMain(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -86,18 +92,21 @@ function F_SplashSetScale(inst, other: CInstance; numb: Integer; args: array of 
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  Splash_Scale := args[0].val;
 end;
 
 function F_SplashSetCursor(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  Splash_Cursor := args[0].val >= 0.5;
 end;
 
 function F_SplashSetInterrupt(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  Splash_Interrupt := args[0].val >= 0.5;
 end;
 
 function F_SplashSetStopKey(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -118,6 +127,8 @@ function F_SplashShowVideo(inst, other: CInstance; numb: Integer; args: array of
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  if not Splash_ShowVideo(args[0].str, Round(args[1].val) >= 0.5) then
+    Error_Show_Action('Video file not found (or name too long).', False);
   IO_Clear;
 end;
 
@@ -125,6 +136,8 @@ function F_SplashShowImage(inst, other: CInstance; numb: Integer; args: array of
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  if not Splash_ShowImage(args[0].str, Round(args[1].val)) then
+    Error_Show_Action('Image file not found.', False);
   IO_Clear;
 end;
 
@@ -132,6 +145,8 @@ function F_SplashShowText(inst, other: CInstance; numb: Integer; args: array of 
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  if not Splash_ShowText(args[0].str, Round(args[1].val)) then
+    Error_Show_Action('Text file not found.', False);
   IO_Clear;
 end;
 
@@ -139,6 +154,8 @@ function F_SplashShowWeb(inst, other: CInstance; numb: Integer; args: array of R
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  if not Splash_ShowWeb(args[0].str, Round(args[1].val)) then
+    Error_Show_Action('Web page not found.', False);
   IO_Clear;
 end;
 
@@ -146,6 +163,10 @@ function F_ShowImage(inst, other: CInstance; numb: Integer; args: array of RValu
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  Splash_Fullscreen := Round(args[1].val) > 0;
+  Splash_Main := not Splash_Fullscreen;
+  if not Splash_ShowImage(args[0].str, Round(args[2].val)) then
+    Error_Show_Action('Image file not found.', False);
   IO_Clear;
 end;
 
@@ -153,6 +174,10 @@ function F_ShowVideo(inst, other: CInstance; numb: Integer; args: array of RValu
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  Splash_Fullscreen := Round(args[1].val) > 0;
+  Splash_Main := not Splash_Fullscreen;
+  if not Splash_ShowVideo(args[0].str, Round(args[2].val) > 0) then
+    Error_Show_Action('Video file not found (or name too long).', False);
   IO_Clear;
 end;
 
@@ -160,6 +185,11 @@ function F_ShowText(inst, other: CInstance; numb: Integer; args: array of RValue
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  Splash_Fullscreen := Round(args[1].val) > 0;
+  Splash_Main := not Splash_Fullscreen;
+  Splash_Color := TColor(Round(args[2].val));
+  if not Splash_ShowText(args[0].str, Round(args[3].val)) then
+    Error_Show_Action('Text file not found.', False);
   IO_Clear;
 end;
 
@@ -643,25 +673,35 @@ end;
 function F_KeyboardGetNumlock(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin
   Result.kind := VALUE_REAL;
-  Result.val := 0.0;
+  Result.val := Ord(GetKeyState(VK_NUMLOCK) > 0);
 end;
 
 function F_KeyboardSetNumlock(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  ks: SmallInt;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  ks := GetKeyState(VK_NUMLOCK);
+  if ((ks > 0) and (args[0].val < 0.5)) or ((ks <= 0) and (args[0].val >= 0.5)) then
+  begin
+    keybd_event(VK_NUMLOCK, 0, 0, 0);
+    keybd_event(VK_NUMLOCK, 0, KEYEVENTF_KEYUP, 0);
+  end;
 end;
 
 function F_KeyboardKeyPress(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  keybd_event(Byte(Round(args[0].val)), 0, 0, 0);
 end;
 
 function F_KeyboardKeyRelease(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  keybd_event(Byte(Round(args[0].val)), 0, KEYEVENTF_KEYUP, 0);
 end;
 
 function F_KeyboardSetMap(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -691,105 +731,84 @@ begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
   k := Round(args[0].val);
-  case k of
-    0:
-      begin
-        Result.val := 1.0;
-        for i := 0 to 255 do
-          if IO_Key_Down(i) then
-            Result.val := 0.0;
-      end;
-    1:
-      begin
+  if k = 0 then
+  begin
+    Result.val := 1.0;
+    for i := 0 to 255 do
+      if IO_Key_Down(i) then
         Result.val := 0.0;
-        for i := 0 to 255 do
-          if IO_Key_Down(i) then
-            Result.val := 1.0;
-      end;
-    16:
-      Result.val := Ord(IO_Key_Down(160) or IO_Key_Down(161));
-    17:
-      Result.val := Ord(IO_Key_Down(162) or IO_Key_Down(163));
-    18:
-      Result.val := Ord(IO_Key_Down(164) or IO_Key_Down(165));
-  else
+  end
+  else if k = 1 then
+  begin
+    Result.val := 0.0;
+    for i := 0 to 255 do
+      if IO_Key_Down(i) then
+        Result.val := 1.0;
+  end
+  else if (k >= 0) and (k <= 255) then
     Result.val := Ord(IO_Key_Down(k));
-  end;
 end;
 
 function F_CheckKeyPressed(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
   k, i: Integer;
 begin
-  Run_ProcessMessages;
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
   k := Round(args[0].val);
-  case k of
-    0:
-      begin
-        Result.val := 1.0;
-        for i := 0 to 255 do
-          if IO_Key_Pressed(i) then
-            Result.val := 0.0;
-      end;
-    1:
-      begin
+  if k = 0 then
+  begin
+    Result.val := 1.0;
+    for i := 0 to 255 do
+      if IO_Key_Pressed(i) then
         Result.val := 0.0;
-        for i := 0 to 255 do
-          if IO_Key_Pressed(i) then
-            Result.val := 1.0;
-      end;
-    16:
-      Result.val := Ord(IO_Key_Pressed(160) or IO_Key_Pressed(161));
-    17:
-      Result.val := Ord(IO_Key_Pressed(162) or IO_Key_Pressed(163));
-    18:
-      Result.val := Ord(IO_Key_Pressed(164) or IO_Key_Pressed(165));
-  else
+  end
+  else if k = 1 then
+  begin
+    Result.val := 0.0;
+    for i := 0 to 255 do
+      if IO_Key_Pressed(i) then
+        Result.val := 1.0;
+  end
+  else if (k >= 0) and (k <= 255) then
     Result.val := Ord(IO_Key_Pressed(k));
-  end;
 end;
 
 function F_CheckKeyReleased(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
   k, i: Integer;
 begin
-  Run_ProcessMessages;
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
   k := Round(args[0].val);
-  case k of
-    0:
-      begin
-        Result.val := 1.0;
-        for i := 0 to 255 do
-          if IO_Key_Released(i) then
-            Result.val := 0.0;
-      end;
-    1:
-      begin
+  if k = 0 then
+  begin
+    Result.val := 1.0;
+    for i := 0 to 255 do
+      if IO_Key_Released(i) then
         Result.val := 0.0;
-        for i := 0 to 255 do
-          if IO_Key_Released(i) then
-            Result.val := 1.0;
-      end;
-    16:
-      Result.val := Ord(IO_Key_Released(160) or IO_Key_Released(161));
-    17:
-      Result.val := Ord(IO_Key_Released(162) or IO_Key_Released(163));
-    18:
-      Result.val := Ord(IO_Key_Released(164) or IO_Key_Released(165));
-  else
+  end
+  else if k = 1 then
+  begin
+    Result.val := 0.0;
+    for i := 0 to 255 do
+      if IO_Key_Released(i) then
+        Result.val := 1.0;
+  end
+  else if (k >= 0) and (k <= 255) then
     Result.val := Ord(IO_Key_Released(k));
-  end;
+end;
+
+function F_CheckKeyDirect(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := Ord(GetAsyncKeyState(Round(args[0].val)) <> 0);
 end;
 
 function F_CheckMouseButton(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
   b, i: Integer;
 begin
-  Run_ProcessMessages;
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
   b := Round(args[0].val);
@@ -818,7 +837,6 @@ function F_CheckMouseButtonPressed(inst, other: CInstance; numb: Integer; args: 
 var
   b, i: Integer;
 begin
-  Run_ProcessMessages;
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
   b := Round(args[0].val);
@@ -847,7 +865,6 @@ function F_CheckMouseButtonReleased(inst, other: CInstance; numb: Integer; args:
 var
   b, i: Integer;
 begin
-  Run_ProcessMessages;
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
   b := Round(args[0].val);
@@ -885,87 +902,225 @@ begin
 end;
 
 function F_JoystickExists(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  id: UINT;
+  ji: TJoyInfo;
 begin
+  if args[0].val = 2.0 then id := JOYSTICKID2 else id := JOYSTICKID1;
+  FillChar(ji, SizeOf(ji), 0);
   Result.kind := VALUE_REAL;
-  Result.val := 0.0;
+  Result.val := Ord(joyGetPos(id, @ji) = JOYERR_NOERROR);
 end;
 
 function F_JoystickDirection(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  id: UINT;
+  ji: TJoyInfo;
+  row, dir: Integer;
 begin
+  if args[0].val = 2.0 then id := JOYSTICKID2 else id := JOYSTICKID1;
+  FillChar(ji, SizeOf(ji), 0);
   Result.kind := VALUE_REAL;
   Result.val := 101.0;
+  if joyGetPos(id, @ji) = JOYERR_NOERROR then
+  begin
+    if ji.wYpos < $4E20 then
+      row := 6
+    else if ji.wYpos <= $ABE0 then
+      row := 3
+    else
+      row := 0;
+
+    if ji.wXpos < $4E20 then
+      dir := row + 1
+    else if ji.wXpos <= $ABE0 then
+      dir := row + 2
+    else
+      dir := row + 3;
+
+    Result.val := dir + 96;
+  end;
 end;
 
 function F_JoystickName(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  id: UINT;
+  jc: TJoyCapsW;
 begin
+  if args[0].val = 2.0 then id := JOYSTICKID2 else id := JOYSTICKID1;
+  FillChar(jc, SizeOf(jc), 0);
   Result.kind := VALUE_STRING;
   Result.str := '';
+  if joyGetDevCapsW(id, @jc, SizeOf(jc)) = JOYERR_NOERROR then
+    Result.str := UTF8Encode(WideString(PWideChar(@jc.szPname[0])));
 end;
 
 function F_JoystickAxes(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  id: UINT;
+  jc: TJoyCapsW;
 begin
+  if args[0].val = 2.0 then id := JOYSTICKID2 else id := JOYSTICKID1;
+  FillChar(jc, SizeOf(jc), 0);
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  if joyGetDevCapsW(id, @jc, SizeOf(jc)) = JOYERR_NOERROR then
+    Result.val := jc.wNumAxes;
 end;
 
 function F_JoystickButtons(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  id: UINT;
+  jc: TJoyCapsW;
 begin
+  if args[0].val = 2.0 then id := JOYSTICKID2 else id := JOYSTICKID1;
+  FillChar(jc, SizeOf(jc), 0);
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  if joyGetDevCapsW(id, @jc, SizeOf(jc)) = JOYERR_NOERROR then
+    Result.val := jc.wNumButtons;
 end;
 
 function F_JoystickHasPOV(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  id: UINT;
+  jc: TJoyCapsW;
 begin
+  if args[0].val = 2.0 then id := JOYSTICKID2 else id := JOYSTICKID1;
+  FillChar(jc, SizeOf(jc), 0);
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  if joyGetDevCapsW(id, @jc, SizeOf(jc)) = JOYERR_NOERROR then
+    Result.val := Ord((jc.wCaps and JOYCAPS_HASPOV) <> 0);
 end;
 
 function F_JoystickCheckButton(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  id: UINT;
+  ji: TJoyInfoEx;
+  btn: Integer;
 begin
+  if args[0].val = 2.0 then id := JOYSTICKID2 else id := JOYSTICKID1;
+  FillChar(ji, SizeOf(ji), 0);
+  ji.dwSize := SizeOf(ji);
+  ji.dwFlags := JOY_RETURNBUTTONS;
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  if joyGetPosEx(id, @ji) = JOYERR_NOERROR then
+  begin
+    btn := Round(args[1].val);
+    if (btn >= 1) and (btn <= 32) then
+      Result.val := Ord((ji.wButtons and (DWORD(1) shl (btn - 1))) <> 0);
+  end;
 end;
 
 function F_JoystickXPos(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  id: UINT;
+  ji: TJoyInfoEx;
 begin
+  if args[0].val = 2.0 then id := JOYSTICKID2 else id := JOYSTICKID1;
+  FillChar(ji, SizeOf(ji), 0);
+  ji.dwSize := SizeOf(ji);
+  ji.dwFlags := JOY_RETURNX;
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  if joyGetPosEx(id, @ji) = JOYERR_NOERROR then
+    Result.val := ji.wXpos / 32767.0 - 1.0;
 end;
 
 function F_JoystickYPos(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  id: UINT;
+  ji: TJoyInfoEx;
 begin
+  if args[0].val = 2.0 then id := JOYSTICKID2 else id := JOYSTICKID1;
+  FillChar(ji, SizeOf(ji), 0);
+  ji.dwSize := SizeOf(ji);
+  ji.dwFlags := JOY_RETURNY;
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  if joyGetPosEx(id, @ji) = JOYERR_NOERROR then
+    Result.val := ji.wYpos / 32767.0 - 1.0;
 end;
 
 function F_JoystickZPos(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  id: UINT;
+  ji: TJoyInfoEx;
 begin
+  if args[0].val = 2.0 then id := JOYSTICKID2 else id := JOYSTICKID1;
+  FillChar(ji, SizeOf(ji), 0);
+  ji.dwSize := SizeOf(ji);
+  ji.dwFlags := JOY_RETURNZ;
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  if joyGetPosEx(id, @ji) = JOYERR_NOERROR then
+    Result.val := ji.wZpos / 32767.0 - 1.0;
 end;
 
 function F_JoystickRPos(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  id: UINT;
+  ji: TJoyInfoEx;
 begin
+  if args[0].val = 2.0 then id := JOYSTICKID2 else id := JOYSTICKID1;
+  FillChar(ji, SizeOf(ji), 0);
+  ji.dwSize := SizeOf(ji);
+  ji.dwFlags := JOY_RETURNR;
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  if joyGetPosEx(id, @ji) = JOYERR_NOERROR then
+    Result.val := ji.dwRpos / 32767.0 - 1.0;
 end;
 
 function F_JoystickUPos(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  id: UINT;
+  ji: TJoyInfoEx;
 begin
+  if args[0].val = 2.0 then id := JOYSTICKID2 else id := JOYSTICKID1;
+  FillChar(ji, SizeOf(ji), 0);
+  ji.dwSize := SizeOf(ji);
+  ji.dwFlags := JOY_RETURNU;
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  if joyGetPosEx(id, @ji) = JOYERR_NOERROR then
+    Result.val := ji.dwUpos / 32767.0 - 1.0;
 end;
 
 function F_JoystickVPos(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  id: UINT;
+  ji: TJoyInfoEx;
 begin
+  if args[0].val = 2.0 then id := JOYSTICKID2 else id := JOYSTICKID1;
+  FillChar(ji, SizeOf(ji), 0);
+  ji.dwSize := SizeOf(ji);
+  ji.dwFlags := JOY_RETURNV;
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  if joyGetPosEx(id, @ji) = JOYERR_NOERROR then
+    Result.val := ji.dwVpos / 32767.0 - 1.0;
 end;
 
 function F_JoystickPOV(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  id: UINT;
+  ji: TJoyInfoEx;
 begin
+  if args[0].val = 2.0 then id := JOYSTICKID2 else id := JOYSTICKID1;
+  FillChar(ji, SizeOf(ji), 0);
+  ji.dwSize := SizeOf(ji);
+  ji.dwFlags := JOY_RETURNPOV;
   Result.kind := VALUE_REAL;
   Result.val := -1.0;
+  if joyGetPosEx(id, @ji) = JOYERR_NOERROR then
+  begin
+    Result.val := ji.dwPOV / 100.0;
+    if Result.val > 360.0 then
+      Result.val := -1.0;
+  end;
 end;
 
 function F_KeyboardClear(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -1102,7 +1257,7 @@ begin
   Function_Add('keyboard_check', F_CheckKey, 1, False);
   Function_Add('keyboard_check_pressed', F_CheckKeyPressed, 1, False);
   Function_Add('keyboard_check_released', F_CheckKeyReleased, 1, False);
-  Function_Add('keyboard_check_direct', F_CheckKey, 1, False);
+  Function_Add('keyboard_check_direct', F_CheckKeyDirect, 1, False);
   Function_Add('mouse_check_button', F_CheckMouseButton, 1, False);
   Function_Add('mouse_check_button_pressed', F_CheckMouseButtonPressed, 1, False);
   Function_Add('mouse_check_button_released', F_CheckMouseButtonReleased, 1, False);

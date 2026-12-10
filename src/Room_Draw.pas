@@ -22,7 +22,7 @@ uses
   Background_Class, Background_Main,
   Event_Main, Particle_Main,
   Graphics_3D, Graphics_Draw, Graphics_Display,
-  Graphics_Window, Graphics_OpenGL, Graphics_Surface;
+  Graphics_Window, Graphics_Direct3D, Graphics_Surface;
 
 procedure UpdateViews;
 var

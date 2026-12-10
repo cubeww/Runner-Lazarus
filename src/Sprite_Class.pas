@@ -92,7 +92,7 @@ type
 implementation
 
 uses
-  Math, GL, sdl, GIFReader, Graphics_OpenGL, Graphics_SDL, Graphics_Texture, Graphics_3D, logger;
+  Math, GIFReader, Graphics_Direct3D, Graphics_Texture, Graphics_3D, logger;
 
 function CSprite.GetWidth: Integer;
 begin
@@ -844,13 +844,6 @@ begin
   begin
     if (i_bitmaps[i] <> nil) and i_bitmaps[i].exist then
     begin
-      if i_bitmaps[i].surface <> nil then
-      begin
-        SDL_FreeSurface(i_bitmaps[i].surface);
-        i_bitmaps[i].surface := nil;
-      end;
-      i_bitmaps[i].surface := Graphics_CreateSDLSurfaceFromWordArray(
-        i_bitmaps[i].bits, i_bitmaps[i].width, i_bitmaps[i].height, True);
       i_tex[i] := GR_Texture_Create_Direct(i_bitmaps[i]);
       if i_tex[i] = -1 then
         Log.LogWarning('Could not load sprite', 'CSprite.InitTexture');
@@ -891,7 +884,6 @@ end;
 
 procedure CSprite.BeginTexParams;
 begin
-  glEnable(GL_BLEND);
   GR_D3D_Reset_BlendMode;
   GR_D3D_Set_Texture_Interpolation(GR_D3D_Get_Texture_Interpolation);
 end;

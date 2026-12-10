@@ -185,7 +185,7 @@ uses
   Object_Class, Object_Main, Object_Lists,
   Room_Class, Room_Main,
   Event_Class, Action_Class,
-  Graphics_OpenGL, Graphics_Surface;
+  Graphics_Direct3D, Graphics_Surface;
 
 // =========================================================================
 // Sprite resource functions

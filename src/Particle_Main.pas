@@ -107,7 +107,7 @@ uses
   SysUtils, Math,
   Support_Color, Support_File,
   Sprite_Class, Sprite_Main,
-  Graphics_OpenGL;
+  Graphics_Direct3D;
 
 type
   RPartType = record

@@ -6,14 +6,11 @@ unit Graphics_Texture;
 interface
 
 uses
-  Graphics, sdl, GL, Graphics_Bitmap32;
+  Windows, Graphics, Direct3D8, Graphics_Bitmap32;
 
 type
   RTexture = record
-    glTex: Integer;
-    renderTarget: Boolean;
-    fbo: GLuint;
-    depthBuf: GLuint;
+    tex: IDirect3DTexture8;
     w: Integer;
     h: Integer;
     texW: Integer;
@@ -21,18 +18,11 @@ type
     used: Boolean;
   end;
 
-  TGLTextureData = record
-    pData: Pointer;
-    buf: array of Byte;
-  end;
-
-procedure MyBindTexture(tex: Integer);
 function GetPowerOf2(val: Integer): Integer;
-function GetGLTextureTarget(w, h: Integer): Integer;
 
 function GR_Texture_Create_Empty(w, h: Integer; renderTarget: Boolean): Integer;
-function GR_Texture_Fill(ind: Integer; surf: PSDL_Surface): Boolean; overload;
-function GR_Texture_Fill(ind: Integer; data: PDWordArray): Boolean; overload;
+function GR_Texture_Create_And_Fill(w, h: Integer; bits: PDWordArray): Integer;
+function GR_Texture_Fill(ind: Integer; data: PDWordArray): Boolean;
 procedure GR_Texture_Init;
 function GR_Is_Texture_Inited: Boolean;
 function GR_Texture_Exists(ind: Integer): Boolean;
@@ -46,44 +36,36 @@ function GR_Texture_Get_ActualHeight(ind: Integer): Real;
 procedure GR_Texture_Preload(ind: Integer);
 procedure GR_Texture_Set_Priority(ind, prio: Integer);
 procedure GR_Texture_Set(ind: Integer);
+function GR_Texture_Get_Surface(ind: Integer; out surf: IDirect3DSurface8): Boolean;
 
-procedure GR_Texture_Draw_Simple(ind: Integer; x, y: Real); overload;
-procedure GR_Texture_Draw_Simple(surf: PSDL_Surface; x, y: Real); overload;
-procedure GR_Texture_Draw_Stretched(surf: PSDL_Surface; x, y, w, h: Real; col: TColor; alpha: Real);
+procedure GR_Texture_Draw_Simple(ind: Integer; x, y: Real);
 procedure GR_Texture_Draw(ind: Integer; xorig, yorig, x, y, xscale, yscale, rot: Real; col: TColor; alpha: Real);
 procedure GR_Texture_Draw_Pos(ind: Integer; x1, y1, x2, y2, x3, y3, x4, y4, alpha: Real);
 procedure GR_Texture_Draw_Part(ind: Integer; left, top, width, height, x, y, xscale, yscale, rot: Real; col: TColor; alpha: Real);
 procedure GR_Texture_Draw_Part_Color(ind: Integer; left, top, width, height, x, y, xscale, yscale, rot: Real; col1, col2, col3, col4: TColor; alpha: Real);
 procedure GR_Texture_Draw_Tiled(ind: Integer; xorig, yorig, x, y, xscale, yscale: Real; htile, vtile: Boolean; rx, ry, rw, rh: Real; col: TColor; alpha: Real);
 
-function GR_D3D_SetRenderTarget(ind: Integer): Boolean;
-function GR_D3D_GetRenderTarget: Integer;
-
 implementation
 
 uses
-  SysUtils, Math, GLU, GLext, logger,
-  Run_Global, Graphics_3D, Graphics_OpenGL, Graphics_Support;
+  SysUtils, Math,
+  Graphics_3D, Graphics_Direct3D, Graphics_Support;
+
+const
+  D3DFVF_TEX2D = D3DFVF_XYZ or D3DFVF_DIFFUSE or D3DFVF_TEX1; { 322 }
 
 type
   TTexVertex = packed record
     x, y, z: Single;
-    col: LongWord;
+    col: TD3DColor;
     u, v: Single;
   end;
 
 var
   Tex_Numb: Integer = 0;
   Tex_Inited: Boolean = False;
-  G_CurrentTex: Integer = 0;
   Tex_Textures: array of RTexture;
   VVV: array[0..3] of TTexVertex;
-
-procedure MyBindTexture(tex: Integer);
-begin
-  G_CurrentTex := tex;
-  glBindTexture(GL_TEXTURE_2D, GLuint(tex));
-end;
 
 function GetPowerOf2(val: Integer): Integer;
 begin
@@ -92,210 +74,15 @@ begin
     Result := Result * 2;
 end;
 
-function GetGLTextureTarget(w, h: Integer): Integer;
-begin
-  Result := GL_TEXTURE_RECTANGLE_ARB;
-end;
-
-function GR_Texture_Create_Empty(w, h: Integer; renderTarget: Boolean): Integer;
-var
-  i, ww, hh: Integer;
-  err, status: GLenum;
-  errStr: string;
-begin
-  Result := -1;
-  try
-    i := 0;
-    while (i < Tex_Numb) and Tex_Textures[i].used do
-      Inc(i);
-    if i = Tex_Numb then
-    begin
-      SetLength(Tex_Textures, Tex_Numb + 1);
-      Inc(Tex_Numb);
-    end;
-
-    ww := GetPowerOf2(w);
-    hh := GetPowerOf2(h);
-
-    glGenTextures(1, @Tex_Textures[i].glTex);
-    err := glGetError;
-    if err <> GL_NO_ERROR then
-      Log.LogWarning(
-        'Error Calling glGenTextures : ' + string(PChar(gluErrorString(err))) +
-        ' Texture ID : ' + IntToStr(Tex_Textures[i].glTex),
-        'GR_Texture_Create_Empty');
-
-    MyBindTexture(Tex_Textures[i].glTex);
-    err := glGetError;
-    if err <> GL_NO_ERROR then
-      Log.LogWarning(
-        'Error Calling glBindTexture : ' + string(PChar(gluErrorString(err))) +
-        'Texture ID : ' + IntToStr(Tex_Textures[i].glTex),
-        'GR_Texture_Create_Empty');
-
-    Tex_Textures[i].renderTarget := renderTarget;
-    if renderTarget and g_Supports_GL_EXT_framebuffer_object then
-    begin
-      glGenFramebuffersEXT(1, @Tex_Textures[i].fbo);
-      glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, Tex_Textures[i].fbo);
-      glGenRenderbuffersEXT(1, @Tex_Textures[i].depthBuf);
-      glBindRenderbufferEXT(GL_RENDERBUFFER_EXT, Tex_Textures[i].depthBuf);
-      glRenderbufferStorageEXT(GL_RENDERBUFFER_EXT, GL_DEPTH_COMPONENT, ww, hh);
-
-      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, ww, hh, 0, GL_RGBA, GL_UNSIGNED_BYTE, nil);
-      Log.LogStatus(
-        '####### ww=' + IntToStr(ww) + ' hh=' + IntToStr(hh) + ' memsize=' + IntToStr(ww * hh * 4),
-        'RenderTarget alloc');
-
-      glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-      glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-      glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-      glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-
-      glFramebufferTexture2DEXT(
-        GL_FRAMEBUFFER_EXT, GL_COLOR_ATTACHMENT0_EXT,
-        GL_TEXTURE_2D, GLuint(Tex_Textures[i].glTex), 0);
-      glFramebufferRenderbufferEXT(
-        GL_FRAMEBUFFER_EXT, GL_DEPTH_ATTACHMENT_EXT,
-        GL_RENDERBUFFER_EXT, Tex_Textures[i].depthBuf);
-
-      status := glCheckFramebufferStatusEXT(GL_FRAMEBUFFER_EXT);
-      if status <> GL_FRAMEBUFFER_COMPLETE_EXT then
-      begin
-        errStr := '';
-        case status of
-          GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT_EXT: errStr := 'Incomplete Attachment';
-          GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT_EXT: errStr := 'Missing Attachment';
-          GL_FRAMEBUFFER_INCOMPLETE_DUPLICATE_ATTACHMENT_EXT: errStr := 'Duplicate Attachment';
-          GL_FRAMEBUFFER_INCOMPLETE_DIMENSIONS_EXT: errStr := 'Dimensions Invalid';
-          GL_FRAMEBUFFER_INCOMPLETE_FORMATS_EXT: errStr := 'Fromat Invalid';
-          GL_FRAMEBUFFER_INCOMPLETE_DRAW_BUFFER_EXT: errStr := 'Incomplete Draw Buffer';
-          GL_FRAMEBUFFER_INCOMPLETE_READ_BUFFER_EXT: errStr := 'Incomplete Read buffer';
-          GL_INVALID_FRAMEBUFFER_OPERATION_EXT: errStr := 'Invalid buffer Operation';
-        end;
-        Log.LogWarning('Framebuffer setup not complete' + errStr, 'InitRenderTarget');
-      end;
-    end;
-
-    Tex_Textures[i].used := True;
-    Tex_Textures[i].w := w;
-    Tex_Textures[i].h := h;
-    Tex_Textures[i].texW := ww;
-    Tex_Textures[i].texH := hh;
-    Result := i;
-  except
-    on E: Exception do
-    begin
-      Log.LogError(Format('Width : %d. Height : %d. Error - %s', [w, h, E.Message]), 'GR_Surface_Create');
-      Result := -1;
-    end;
-  end;
-end;
-
-procedure UpdateGLTexData(const tex: RTexture; srcData: Pointer; hasAlpha: Boolean; var texData: TGLTextureData); overload;
-var
-  bpp, x, y: Integer;
-  rowSrc, rowDst: PByte;
-  pSrc, pDst: PLongWord;
-begin
-  if (tex.h = tex.texH) and (tex.w = tex.texW) then
-  begin
-    texData.pData := srcData;
-  end
-  else
-  begin
-    if hasAlpha then
-      bpp := 4
-    else
-      bpp := 3;
-    SetLength(texData.buf, tex.texW * tex.texH * bpp);
-    texData.pData := Pointer(texData.buf);
-    rowSrc := PByte(srcData);
-    rowDst := PByte(texData.pData);
-    for y := 0 to tex.h - 1 do
-    begin
-      pDst := PLongWord(rowDst);
-      pSrc := PLongWord(rowSrc);
-      for x := 0 to tex.w - 1 do
-      begin
-        pDst^ := pSrc^;
-        Inc(pDst);
-        Inc(pSrc);
-      end;
-      Inc(rowSrc, bpp * tex.w);
-      Inc(rowDst, bpp * tex.texW);
-    end;
-  end;
-end;
-
-procedure UpdateGLTexData(const tex: RTexture; surf: PSDL_Surface; var texData: TGLTextureData); overload;
-begin
-  UpdateGLTexData(tex, surf^.pixels, surf^.format^.BitsPerPixel = 32, texData);
-end;
-
-procedure SetDefaultGLTexParams(target: Integer);
-begin
-  glTexParameteri(target, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-  glTexParameteri(target, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-  glTexParameteri(target, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(target, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-end;
-
-function GR_Texture_Fill(ind: Integer; surf: PSDL_Surface): Boolean;
-var
-  texData: TGLTextureData;
-begin
-  Result := False;
-  if GR_Texture_Exists(ind) then
-  begin
-    texData.pData := nil;
-    UpdateGLTexData(Tex_Textures[ind], surf, texData);
-    if surf^.format^.BitsPerPixel = 32 then
-      glTexImage2D(
-        GL_TEXTURE_2D, 0, GL_RGBA8,
-        Tex_Textures[ind].texW, Tex_Textures[ind].texH, 0,
-        GL_RGBA, GL_UNSIGNED_BYTE, texData.pData)
-    else
-      glTexImage2D(
-        GL_TEXTURE_2D, 0, 3,
-        Tex_Textures[ind].texW, Tex_Textures[ind].texH, 0,
-        GL_BGR, GL_UNSIGNED_BYTE, texData.pData);
-    Result := glGetError = GL_NO_ERROR;
-    SetDefaultGLTexParams(GL_TEXTURE_2D);
-  end;
-end;
-
-function GR_Texture_Fill(ind: Integer; data: PDWordArray): Boolean;
-var
-  texData: TGLTextureData;
-begin
-  Result := False;
-  if GR_Texture_Exists(ind) then
-  begin
-    texData.pData := nil;
-    UpdateGLTexData(Tex_Textures[ind], data, True, texData);
-    glTexImage2D(
-      GL_TEXTURE_2D, 0, GL_RGBA,
-      Tex_Textures[ind].texW, Tex_Textures[ind].texH, 0,
-      GL_RGBA, GL_UNSIGNED_BYTE, texData.pData);
-    Log.LogStatus(
-      '####### ww=' + IntToStr(Tex_Textures[ind].texW) +
-      ' hh=' + IntToStr(Tex_Textures[ind].texH) +
-      ' memsize=' + IntToStr(4 * Tex_Textures[ind].texH * Tex_Textures[ind].texW),
-      'TextureAlloc');
-    Result := glGetError = GL_NO_ERROR;
-    SetDefaultGLTexParams(GL_TEXTURE_2D);
-  end;
-end;
-
 procedure GR_Texture_Init;
+var
+  i: Integer;
 begin
-  if not GR_Is_Texture_Inited then
-  begin
-    SetLength(Tex_Textures, 0);
-    Tex_Numb := 0;
-    Tex_Inited := True;
-  end;
+  for i := 0 to Tex_Numb - 1 do
+    Tex_Textures[i].tex := nil;
+  SetLength(Tex_Textures, 0);
+  Tex_Numb := 0;
+  Tex_Inited := True;
 end;
 
 function GR_Is_Texture_Inited: Boolean;
@@ -308,63 +95,142 @@ begin
   Result := (ind >= 0) and (ind < Tex_Numb) and Tex_Textures[ind].used;
 end;
 
+function GR_Texture_Create_Empty(w, h: Integer; renderTarget: Boolean): Integer;
+var
+  i: Integer;
+  tw, th, mips: UINT;
+  usage, fmt, pool: DWORD;
+begin
+  Result := -1;
+  if (GR_D3D_Device = nil) or (w <= 0) or (h <= 0) then Exit;
+
+  i := 0;
+  while (i < Tex_Numb) and Tex_Textures[i].used do
+    Inc(i);
+  if i = Tex_Numb then
+  begin
+    SetLength(Tex_Textures, Tex_Numb + 1);
+    Tex_Textures[i].tex := nil;
+    Tex_Textures[i].used := False;
+    Inc(Tex_Numb);
+  end;
+
+  tw := UINT(w);
+  th := UINT(h);
+  mips := 1;
+  if renderTarget then
+  begin
+    usage := D3DUSAGE_RENDERTARGET;
+    pool := D3DPOOL_DEFAULT;
+  end
+  else
+  begin
+    usage := 0;
+    pool := D3DPOOL_MANAGED;
+  end;
+  fmt := D3DFMT_A8R8G8B8;
+
+  if Failed(D3DXCheckTextureRequirements(GR_D3D_Device, tw, th, mips, usage, fmt, pool)) then
+    Exit;
+
+  Tex_Textures[i].tex := nil;
+  if Failed(D3DXCreateTexture(GR_D3D_Device, tw, th, 1, usage, D3DFMT_A8R8G8B8, pool, Tex_Textures[i].tex)) then
+    Exit;
+
+  Tex_Textures[i].used := True;
+  Tex_Textures[i].w := w;
+  Tex_Textures[i].h := h;
+  Tex_Textures[i].texW := Integer(tw);
+  Tex_Textures[i].texH := Integer(th);
+  Result := i;
+end;
+
+function GR_Texture_Fill(ind: Integer; data: PDWordArray): Boolean;
+var
+  locked: TD3DLockedRect;
+  y, copyW, copyH, tw, th: Integer;
+  pDstRow, pSrcRow: PByte;
+begin
+  Result := False;
+  if (not GR_Texture_Exists(ind)) or (Tex_Textures[ind].tex = nil) or (data = nil) then
+    Exit;
+
+  FillChar(locked, SizeOf(locked), 0);
+  if Failed(Tex_Textures[ind].tex.LockRect(0, locked, nil, 0)) then
+    Exit;
+  try
+    tw := Tex_Textures[ind].texW;
+    th := Tex_Textures[ind].texH;
+    copyW := Min(Tex_Textures[ind].w, tw);
+    copyH := Min(Tex_Textures[ind].h, th);
+    for y := 0 to th - 1 do
+    begin
+      pDstRow := PByte(locked.pBits) + y * locked.Pitch;
+      if y < copyH then
+      begin
+        pSrcRow := PByte(data) + y * Tex_Textures[ind].w * 4;
+        Move(pSrcRow^, pDstRow^, copyW * 4);
+        if copyW < tw then
+          FillChar((pDstRow + copyW * 4)^, (tw - copyW) * 4, 0);
+      end
+      else
+        FillChar(pDstRow^, tw * 4, 0);
+    end;
+  finally
+    Tex_Textures[ind].tex.UnlockRect(0);
+  end;
+  Result := True;
+end;
+
+function GR_Texture_Create_And_Fill(w, h: Integer; bits: PDWordArray): Integer;
+begin
+  Result := GR_Texture_Create_Empty(w, h, False);
+  if Result >= 0 then
+  begin
+    if not GR_Texture_Fill(Result, bits) then
+    begin
+      GR_Texture_Free(Result);
+      Result := -1;
+    end;
+  end;
+end;
+
 function GR_Texture_Create_Direct(bmp: CBitmap32): Integer;
 begin
-  if bmp = nil then
-  begin
+  if (bmp <> nil) and bmp.exist and (bmp.bits <> nil) then
+    Result := GR_Texture_Create_And_Fill(bmp.width, bmp.height, bmp.bits)
+  else
     Result := -1;
-    Exit;
-  end;
-  Result := GR_Texture_Create_Empty(bmp.width, bmp.height, False);
-  if (Result <> -1) and (not GR_Texture_Fill(Result, bmp.surface)) then
-  begin
-    GR_Texture_Free(Result);
-    Result := -1;
-  end;
 end;
 
 function GR_Texture_Create_Bytes(w, h: Integer; const bytes: array of Byte): Integer;
 var
   buf: PDWordArray;
-  x, y, idx: Integer;
+  i, total: Integer;
 begin
-  GetMem(buf, w * h * 4);
-  for y := 0 to h - 1 do
-    for x := 0 to w - 1 do
+  Result := -1;
+  if (w <= 0) or (h <= 0) then Exit;
+  total := w * h;
+  GetMem(buf, total * 4);
+  try
+    for i := 0 to total - 1 do
     begin
-      idx := x + y * w;
-      buf^[idx] := (LongWord(bytes[idx]) shl 24) + $00FFFFFF;
+      if i <= High(bytes) then
+        buf^[i] := $00FFFFFF or (LongWord(bytes[i]) shl 24)
+      else
+        buf^[i] := $00FFFFFF;
     end;
-  Result := GR_Texture_Create_Empty(w, h, False);
-  if not GR_Texture_Fill(Result, buf) then
-  begin
-    GR_Texture_Free(Result);
-    Result := -1;
+    Result := GR_Texture_Create_And_Fill(w, h, buf);
+  finally
+    FreeMem(buf);
   end;
-  FreeMem(buf);
 end;
 
 procedure GR_Texture_Free(ind: Integer);
 begin
   if GR_Texture_Exists(ind) then
   begin
-    Log.LogStatus(
-      '@@@@@@@@@@@ ww=' + IntToStr(Tex_Textures[ind].texW) +
-      ' hh=' + IntToStr(Tex_Textures[ind].texH) +
-      ' memsize=' + IntToStr(4 * Tex_Textures[ind].texW * Tex_Textures[ind].texH),
-      'TextureFree');
-
-    glDeleteTextures(1, @Tex_Textures[ind].glTex);
-    Tex_Textures[ind].glTex := -1;
-    if Tex_Textures[ind].renderTarget then
-    begin
-      if g_Supports_GL_EXT_framebuffer_object then
-      begin
-        glDeleteRenderbuffersEXT(1, @Tex_Textures[ind].depthBuf);
-        glDeleteFramebuffersEXT(1, @Tex_Textures[ind].fbo);
-      end;
-      Tex_Textures[ind].renderTarget := False;
-    end;
+    Tex_Textures[ind].tex := nil;
     Tex_Textures[ind].used := False;
   end;
 end;
@@ -372,566 +238,347 @@ end;
 function GR_Texture_Get_Width(ind: Integer): Real;
 begin
   Result := 1.0;
-  if GR_Texture_Exists(ind) then
-    Result := 1.0;
+  if GR_Texture_Exists(ind) and (Tex_Textures[ind].texW > 0) then
+    Result := Tex_Textures[ind].w / Tex_Textures[ind].texW;
 end;
 
 function GR_Texture_Get_Height(ind: Integer): Real;
 begin
   Result := 1.0;
-  if GR_Texture_Exists(ind) then
-    Result := 1.0;
+  if GR_Texture_Exists(ind) and (Tex_Textures[ind].texH > 0) then
+    Result := Tex_Textures[ind].h / Tex_Textures[ind].texH;
 end;
 
 function GR_Texture_Get_ActualWidth(ind: Integer): Real;
 begin
-  Result := 1.0;
+  Result := 0.0;
   if GR_Texture_Exists(ind) then
     Result := Tex_Textures[ind].w;
 end;
 
 function GR_Texture_Get_ActualHeight(ind: Integer): Real;
 begin
-  Result := 1.0;
+  Result := 0.0;
   if GR_Texture_Exists(ind) then
     Result := Tex_Textures[ind].h;
 end;
 
 procedure GR_Texture_Preload(ind: Integer);
 begin
-  GR_Texture_Exists(ind);
+  if GR_Texture_Exists(ind) and (Tex_Textures[ind].tex <> nil) then
+    Tex_Textures[ind].tex.PreLoad;
 end;
 
 procedure GR_Texture_Set_Priority(ind, prio: Integer);
 begin
-  GR_Texture_Exists(ind);
+  if GR_Texture_Exists(ind) and (Tex_Textures[ind].tex <> nil) then
+    Tex_Textures[ind].tex.SetPriority(DWORD(prio));
 end;
 
 procedure GR_Texture_Set(ind: Integer);
 begin
-  if not GR_Texture_Exists(ind) then
-  begin
-    MyBindTexture(0);
-    Exit;
-  end;
-  glEnable(GL_TEXTURE_2D);
-  MyBindTexture(Tex_Textures[ind].glTex);
-  GR_D3D_Set_Texture_Repeat(GR_D3D_Get_Texture_Repeat);
-  GR_D3D_Set_Texture_Interpolation(GR_D3D_Get_Texture_Interpolation);
+  if GR_D3D_Device = nil then Exit;
+  if GR_Texture_Exists(ind) then
+    GR_D3D_Device.SetTexture(0, Tex_Textures[ind].tex)
+  else
+    GR_D3D_Device.SetTexture(0, nil);
 end;
 
-procedure DrawIt_Simple(ind: Integer; x1, y1, x2, y2, u1, v1, u2, v2: Real; col: TColor);
-var
-  i: Integer;
+function GR_Texture_Get_Surface(ind: Integer; out surf: IDirect3DSurface8): Boolean;
 begin
-  VVV[0].x := x1;
-  VVV[0].y := y1;
-  VVV[0].z := GR_Depth;
-  VVV[0].col := LongWord(col);
-  VVV[0].u := u1;
-  VVV[0].v := v1;
-
-  VVV[1].x := x2;
-  VVV[1].y := y1;
-  VVV[1].z := GR_Depth;
-  VVV[1].col := LongWord(col);
-  VVV[1].u := u2;
-  VVV[1].v := v1;
-
-  VVV[2].x := x2;
-  VVV[2].y := y2;
-  VVV[2].z := GR_Depth;
-  VVV[2].col := LongWord(col);
-  VVV[2].u := u2;
-  VVV[2].v := v2;
-
-  VVV[3].x := x1;
-  VVV[3].y := y2;
-  VVV[3].z := GR_Depth;
-  VVV[3].col := LongWord(col);
-  VVV[3].u := u1;
-  VVV[3].v := v2;
-
-  glBegin(GL_TRIANGLE_FAN);
-  for i := 0 to 3 do
+  surf := nil;
+  Result := False;
+  if GR_Texture_Exists(ind) and (Tex_Textures[ind].tex <> nil) then
   begin
-    if VVV[i].col = $FFFFFFFF then
-      glColor3ub(255, 255, 255)
+    if Succeeded(Tex_Textures[ind].tex.GetSurfaceLevel(0, surf)) then
+      Result := True
     else
-      glColor4ub(
-        VVV[i].col and $FF,
-        (VVV[i].col shr 8) and $FF,
-        (VVV[i].col shr 16) and $FF,
-        (VVV[i].col shr 24) and $FF);
-    glTexCoord2f(VVV[i].u, VVV[i].v);
-    glVertex3f(VVV[i].x, VVV[i].y, VVV[i].z);
+      surf := nil;
   end;
-  glEnd;
 end;
 
-procedure DrawIt_Rot(ind: Integer; x1, y1, x2, y2, x3, y3, x4, y4, u1, v1, u2, v2: Real; col: TColor);
-var
-  i: Integer;
+{ Low-level D3D8 textured quad helpers matching gm81.exe sub_621348 / sub_6214A8 / sub_621608 }
+
+procedure DrawRectQuad(tex: IDirect3DTexture8; x1, y1, x2, y2, u1, v1, u2, v2: Real; col: TD3DColor);
 begin
-  VVV[0].x := x1;
-  VVV[0].y := y1;
-  VVV[0].z := GR_Depth;
-  VVV[0].col := LongWord(col);
-  VVV[0].u := u1;
-  VVV[0].v := v1;
-
-  VVV[1].x := x2;
-  VVV[1].y := y2;
-  VVV[1].z := GR_Depth;
-  VVV[1].col := LongWord(col);
-  VVV[1].u := u2;
-  VVV[1].v := v1;
-
-  VVV[2].x := x3;
-  VVV[2].y := y3;
-  VVV[2].z := GR_Depth;
-  VVV[2].col := LongWord(col);
-  VVV[2].u := u2;
-  VVV[2].v := v2;
-
-  VVV[3].x := x4;
-  VVV[3].y := y4;
-  VVV[3].z := GR_Depth;
-  VVV[3].col := LongWord(col);
-  VVV[3].u := u1;
-  VVV[3].v := v2;
-
-  glBegin(GL_TRIANGLE_FAN);
-  for i := 0 to 3 do
-  begin
-    if VVV[i].col = $FFFFFFFF then
-      glColor3ub(255, 255, 255)
-    else
-      glColor4ub(
-        VVV[i].col and $FF,
-        (VVV[i].col shr 8) and $FF,
-        (VVV[i].col shr 16) and $FF,
-        (VVV[i].col shr 24) and $FF);
-    glTexCoord2f(VVV[i].u, VVV[i].v);
-    glVertex3f(VVV[i].x, VVV[i].y, VVV[i].z);
-  end;
-  glEnd;
+  if GR_D3D_Device = nil then Exit;
+  VVV[0].x := x1; VVV[0].y := y1; VVV[0].z := GR_Depth; VVV[0].col := col; VVV[0].u := u1; VVV[0].v := v1;
+  VVV[1].x := x2; VVV[1].y := y1; VVV[1].z := GR_Depth; VVV[1].col := col; VVV[1].u := u2; VVV[1].v := v1;
+  VVV[2].x := x2; VVV[2].y := y2; VVV[2].z := GR_Depth; VVV[2].col := col; VVV[2].u := u2; VVV[2].v := v2;
+  VVV[3].x := x1; VVV[3].y := y2; VVV[3].z := GR_Depth; VVV[3].col := col; VVV[3].u := u1; VVV[3].v := v2;
+  GR_D3D_Device.SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+  GR_D3D_Device.SetTextureStageState(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+  GR_D3D_Device.SetTexture(0, tex);
+  GR_D3D_Device.SetVertexShader(D3DFVF_TEX2D);
+  GR_D3D_Device.DrawPrimitiveUP(D3DPT_TRIANGLEFAN, 2, @VVV[0], SizeOf(TTexVertex));
 end;
 
-procedure DrawIt_Color(ind: Integer; x1, y1, x2, y2, x3, y3, x4, y4, u1, v1, u2, v2: Real; col1, col2, col3, col4: TColor);
-var
-  i: Integer;
+procedure DrawPosQuad(tex: IDirect3DTexture8; x1, y1, x2, y2, x3, y3, x4, y4, u1, v1, u2, v2: Real; col: TD3DColor);
 begin
-  VVV[0].x := x1;
-  VVV[0].y := y1;
-  VVV[0].z := GR_Depth;
-  VVV[0].col := LongWord(col1);
-  VVV[0].u := u1;
-  VVV[0].v := v1;
+  if GR_D3D_Device = nil then Exit;
+  VVV[0].x := x1; VVV[0].y := y1; VVV[0].z := GR_Depth; VVV[0].col := col; VVV[0].u := u1; VVV[0].v := v1;
+  VVV[1].x := x2; VVV[1].y := y2; VVV[1].z := GR_Depth; VVV[1].col := col; VVV[1].u := u2; VVV[1].v := v1;
+  VVV[2].x := x3; VVV[2].y := y3; VVV[2].z := GR_Depth; VVV[2].col := col; VVV[2].u := u2; VVV[2].v := v2;
+  VVV[3].x := x4; VVV[3].y := y4; VVV[3].z := GR_Depth; VVV[3].col := col; VVV[3].u := u1; VVV[3].v := v2;
+  GR_D3D_Device.SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+  GR_D3D_Device.SetTextureStageState(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+  GR_D3D_Device.SetTexture(0, tex);
+  GR_D3D_Device.SetVertexShader(D3DFVF_TEX2D);
+  GR_D3D_Device.DrawPrimitiveUP(D3DPT_TRIANGLEFAN, 2, @VVV[0], SizeOf(TTexVertex));
+end;
 
-  VVV[1].x := x2;
-  VVV[1].y := y2;
-  VVV[1].z := GR_Depth;
-  VVV[1].col := LongWord(col2);
-  VVV[1].u := u2;
-  VVV[1].v := v1;
-
-  VVV[2].x := x3;
-  VVV[2].y := y3;
-  VVV[2].z := GR_Depth;
-  VVV[2].col := LongWord(col3);
-  VVV[2].u := u2;
-  VVV[2].v := v2;
-
-  VVV[3].x := x4;
-  VVV[3].y := y4;
-  VVV[3].z := GR_Depth;
-  VVV[3].col := LongWord(col4);
-  VVV[3].u := u1;
-  VVV[3].v := v2;
-
-  glBegin(GL_TRIANGLE_FAN);
-  for i := 0 to 3 do
-  begin
-    if VVV[i].col = $FFFFFFFF then
-      glColor3ub(255, 255, 255)
-    else
-      glColor4ub(
-        VVV[i].col and $FF,
-        (VVV[i].col shr 8) and $FF,
-        (VVV[i].col shr 16) and $FF,
-        (VVV[i].col shr 24) and $FF);
-    glTexCoord2f(VVV[i].u, VVV[i].v);
-    glVertex3f(VVV[i].x, VVV[i].y, VVV[i].z);
-  end;
-  glEnd;
+procedure DrawPosQuadColor(tex: IDirect3DTexture8; x1, y1, x2, y2, x3, y3, x4, y4, u1, v1, u2, v2: Real;
+  c1, c2, c3, c4: TD3DColor);
+begin
+  if GR_D3D_Device = nil then Exit;
+  VVV[0].x := x1; VVV[0].y := y1; VVV[0].z := GR_Depth; VVV[0].col := c1; VVV[0].u := u1; VVV[0].v := v1;
+  VVV[1].x := x2; VVV[1].y := y2; VVV[1].z := GR_Depth; VVV[1].col := c2; VVV[1].u := u2; VVV[1].v := v1;
+  VVV[2].x := x3; VVV[2].y := y3; VVV[2].z := GR_Depth; VVV[2].col := c3; VVV[2].u := u2; VVV[2].v := v2;
+  VVV[3].x := x4; VVV[3].y := y4; VVV[3].z := GR_Depth; VVV[3].col := c4; VVV[3].u := u1; VVV[3].v := v2;
+  GR_D3D_Device.SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+  GR_D3D_Device.SetTextureStageState(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+  GR_D3D_Device.SetTexture(0, tex);
+  GR_D3D_Device.SetVertexShader(D3DFVF_TEX2D);
+  GR_D3D_Device.DrawPrimitiveUP(D3DPT_TRIANGLEFAN, 2, @VVV[0], SizeOf(TTexVertex));
 end;
 
 procedure GR_Texture_Draw_Simple(ind: Integer; x, y: Real);
 begin
-  if not GR_Texture_Exists(ind) then
-    Exit;
-  glEnable(GL_TEXTURE_2D);
-  MyBindTexture(Tex_Textures[ind].glTex);
-  if Tex_Textures[ind].renderTarget then
-    DrawIt_Simple(
-      ind, x, y, x + Tex_Textures[ind].w, y + Tex_Textures[ind].h,
-      0.0, Tex_Textures[ind].h / Tex_Textures[ind].texH,
-      Tex_Textures[ind].w / Tex_Textures[ind].texW, 0.0,
-      TColor($FFFFFFFF))
-  else
-    DrawIt_Simple(
-      ind, x, y, x + Tex_Textures[ind].w, y + Tex_Textures[ind].h,
-      0.0, 0.0,
-      Tex_Textures[ind].w / Tex_Textures[ind].texW,
-      Tex_Textures[ind].h / Tex_Textures[ind].texH,
-      TColor($FFFFFFFF));
+  if not GR_Texture_Exists(ind) then Exit;
+  with Tex_Textures[ind] do
+    DrawRectQuad(tex,
+      x - 0.5, y - 0.5, x + w - 0.5, y + h - 0.5,
+      0.0, 0.0, w / texW, h / texH,
+      $FFFFFFFF);
 end;
 
-procedure GR_Texture_Draw_Simple(surf: PSDL_Surface; x, y: Real);
+procedure GR_Texture_Draw_Pos(ind: Integer; x1, y1, x2, y2, x3, y3, x4, y4, alpha: Real);
 var
-  target: Integer;
-  tex: GLuint;
+  col: TD3DColor;
 begin
-  target := GetGLTextureTarget(surf^.w, surf^.h);
-  glPushAttrib(GL_TEXTURE_BIT);
-  glEnable(target);
-  glGenTextures(1, @tex);
-  try
-    MyBindTexture(Integer(tex));
-    glTexParameteri(target, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(target, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexParameteri(target, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(target, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    if surf^.format^.BitsPerPixel = 32 then
-      glTexImage2D(target, 0, GL_RGBA8, surf^.w, surf^.h, 0, GL_RGBA, GL_UNSIGNED_BYTE, surf^.pixels)
-    else
-      glTexImage2D(target, 0, 3, surf^.w, surf^.h, 0, GL_BGR, GL_UNSIGNED_BYTE, surf^.pixels);
-    DrawIt_Simple(-1, x, y, x + surf^.w, y + surf^.h, 0.0, 0.0, surf^.w, surf^.h, TColor($FFFFFFFF));
-  finally
-    glDeleteTextures(1, @tex);
-  end;
-  glPopAttrib;
-end;
-
-procedure GR_Texture_Draw_Stretched(surf: PSDL_Surface; x, y, w, h: Real; col: TColor; alpha: Real);
-var
-  target: Integer;
-  tex: GLuint;
-begin
-  target := GetGLTextureTarget(surf^.w, surf^.h);
-  glPushAttrib(GL_TEXTURE_BIT);
-  glEnable(target);
-  glGenTextures(1, @tex);
-  try
-    MyBindTexture(Integer(tex));
-    glTexParameteri(target, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(target, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(target, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(target, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    if surf^.format^.BitsPerPixel = 32 then
-      glTexImage2D(target, 0, GL_RGBA8, surf^.w, surf^.h, 0, GL_RGBA, GL_UNSIGNED_BYTE, surf^.pixels)
-    else
-      glTexImage2D(target, 0, 3, surf^.w, surf^.h, 0, GL_BGR, GL_UNSIGNED_BYTE, surf^.pixels);
-    DrawIt_Simple(-1, x, y, x + w, y + h, 0.0, 0.0, surf^.w, surf^.h, TColor($FFFFFFFF));
-  finally
-    glDeleteTextures(1, @tex);
-  end;
-  glPopAttrib;
+  if not GR_Texture_Exists(ind) then Exit;
+  col := GR_Color_To_D3DColor(clWhite, alpha);
+  with Tex_Textures[ind] do
+    DrawPosQuad(tex,
+      x1 - 0.5, y1 - 0.5, x2 - 0.5, y2 - 0.5, x3 - 0.5, y3 - 0.5, x4 - 0.5, y4 - 0.5,
+      0.0, 0.0, w / texW, h / texH,
+      col);
 end;
 
 procedure GR_Texture_Draw(ind: Integer; xorig, yorig, x, y, xscale, yscale, rot: Real; col: TColor; alpha: Real);
 var
-  a: Integer;
-  c: TColor;
-  xl, yt, xr, yb, s, co: Real;
+  d3dcol: TD3DColor;
+  xl, xr, yt, yb, ss, cc: Real;
 begin
-  if not GR_Texture_Exists(ind) then
-    Exit;
-  a := Round(Min(255.0, Max(0.0, alpha * 255.0)));
-  c := TColor((LongWord(col) and $00FFFFFF) or (LongWord(a) shl 24));
-
-  xl := -xscale * xorig;
-  yt := -yscale * yorig;
-  xr := xl + Tex_Textures[ind].w * xscale;
-  yb := yt + Tex_Textures[ind].h * yscale;
-
-  glEnable(GL_TEXTURE_2D);
-  MyBindTexture(Tex_Textures[ind].glTex);
-
-  if Abs(rot) >= 0.01 then
+  if not GR_Texture_Exists(ind) then Exit;
+  d3dcol := GR_Color_To_D3DColor(col, alpha);
+  with Tex_Textures[ind] do
   begin
-    s := Sin(rot);
-    co := Cos(rot);
-    DrawIt_Rot(
-      ind,
-      x + co * xl + s * yt, y - s * xl + co * yt,
-      x + co * xr + s * yt, y - s * xr + co * yt,
-      x + co * xr + s * yb, y - s * xr + co * yb,
-      x + co * xl + s * yb, y - s * xl + co * yb,
-      0.0, 0.0,
-      Tex_Textures[ind].w / Tex_Textures[ind].texW,
-      Tex_Textures[ind].h / Tex_Textures[ind].texH,
-      c);
-  end
-  else if Tex_Textures[ind].renderTarget then
-  begin
-    DrawIt_Simple(
-      ind, x + xl, y + yt, x + xr, y + yb,
-      0.0, Tex_Textures[ind].h / Tex_Textures[ind].texH,
-      Tex_Textures[ind].w / Tex_Textures[ind].texW, 0.0,
-      c);
-  end
-  else
-  begin
-    DrawIt_Simple(
-      ind, x + xl, y + yt, x + xr, y + yb,
-      0.0, 0.0,
-      Tex_Textures[ind].w / Tex_Textures[ind].texW,
-      Tex_Textures[ind].h / Tex_Textures[ind].texH,
-      c);
+    xl := -xorig * xscale - 0.5;
+    yt := -yorig * yscale - 0.5;
+    xr := xl + w * xscale;
+    yb := yt + h * yscale;
+    if Abs(rot) >= 0.0001 then
+    begin
+      ss := Sin(rot);
+      cc := Cos(rot);
+      DrawPosQuad(tex,
+        x + xl * cc + yt * ss, y + yt * cc - xl * ss,
+        x + xr * cc + yt * ss, y + yt * cc - xr * ss,
+        x + xr * cc + yb * ss, y + yb * cc - xr * ss,
+        x + xl * cc + yb * ss, y + yb * cc - xl * ss,
+        0.0, 0.0, w / texW, h / texH,
+        d3dcol);
+    end
+    else
+    begin
+      DrawRectQuad(tex,
+        x + xl, y + yt, x + xr, y + yb,
+        0.0, 0.0, w / texW, h / texH,
+        d3dcol);
+    end;
   end;
 end;
 
 procedure GR_Texture_Draw_Part(ind: Integer; left, top, width, height, x, y, xscale, yscale, rot: Real; col: TColor; alpha: Real);
 var
-  a: Integer;
-  c: TColor;
-  xl, yt, xr, yb, s, co: Real;
-  u1, v1, u2, v2: Real;
+  d3dcol: TD3DColor;
+  xl, xr, yt, yb, ss, cc, u1, v1, u2, v2: Real;
 begin
-  if not GR_Texture_Exists(ind) then
-    Exit;
-  a := Round(Min(255.0, Max(0.0, alpha * 255.0)));
-  c := TColor((LongWord(col) and $00FFFFFF) or (LongWord(a) shl 24));
-
-  xl := 0.0;
-  yt := 0.0;
-  xr := xl + width * xscale;
-  yb := yt + height * yscale;
-
-  u1 := left / Tex_Textures[ind].texW;
-  v1 := top / Tex_Textures[ind].texH;
-  u2 := (left + width) / Tex_Textures[ind].texW;
-  v2 := (top + height) / Tex_Textures[ind].texH;
-
-  glEnable(GL_TEXTURE_2D);
-  MyBindTexture(Tex_Textures[ind].glTex);
-
-  if Abs(rot) >= 0.01 then
+  if not GR_Texture_Exists(ind) then Exit;
+  d3dcol := GR_Color_To_D3DColor(col, alpha);
+  with Tex_Textures[ind] do
   begin
-    s := Sin(rot);
-    co := Cos(rot);
-    DrawIt_Rot(
-      ind,
-      x + co * xl + s * yt, y - s * xl + co * yt,
-      x + co * xr + s * yt, y - s * xr + co * yt,
-      x + co * xr + s * yb, y - s * xr + co * yb,
-      x + co * xl + s * yb, y - s * xl + co * yb,
-      u1, v1, u2, v2, c);
-  end
-  else
-  begin
-    DrawIt_Simple(ind, x + xl, y + yt, x + xr, y + yb, u1, v1, u2, v2, c);
+    if left < 0 then
+    begin
+      width := width + left;
+      x := x - left * xscale;
+      left := 0;
+    end;
+    if top < 0 then
+    begin
+      height := height + top;
+      y := y - top * yscale;
+      top := 0;
+    end;
+    if left + width > w then width := w - left;
+    if top + height > h then height := h - top;
+    if (width <= 0) or (height <= 0) then Exit;
+
+    u1 := left / texW;
+    v1 := top / texH;
+    u2 := (left + width) / texW;
+    v2 := (top + height) / texH;
+    xl := -0.5;
+    yt := -0.5;
+    xr := width * xscale - 0.5;
+    yb := height * yscale - 0.5;
+    if Abs(rot) >= 0.0001 then
+    begin
+      ss := Sin(rot);
+      cc := Cos(rot);
+      DrawPosQuad(tex,
+        x + xl * cc + yt * ss, y + yt * cc - xl * ss,
+        x + xr * cc + yt * ss, y + yt * cc - xr * ss,
+        x + xr * cc + yb * ss, y + yb * cc - xr * ss,
+        x + xl * cc + yb * ss, y + yb * cc - xl * ss,
+        u1, v1, u2, v2, d3dcol);
+    end
+    else
+    begin
+      DrawRectQuad(tex,
+        x + xl, y + yt, x + xr, y + yb,
+        u1, v1, u2, v2, d3dcol);
+    end;
   end;
 end;
 
-procedure GR_Texture_Draw_Part_Color(ind: Integer; left, top, width, height, x, y, xscale, yscale, rot: Real; col1, col2, col3, col4: TColor; alpha: Real);
+procedure GR_Texture_Draw_Part_Color(ind: Integer; left, top, width, height, x, y, xscale, yscale, rot: Real;
+  col1, col2, col3, col4: TColor; alpha: Real);
 var
-  a: Integer;
-  c1, c2, c3, c4: TColor;
-  xl, yt, xr, yb, s, co: Real;
-  u1, v1, u2, v2: Real;
+  c1, c2, c3, c4: TD3DColor;
+  xl, xr, yt, yb, ss, cc, u1, v1, u2, v2: Real;
 begin
-  if not GR_Texture_Exists(ind) then
-    Exit;
-  a := Round(Min(255.0, Max(0.0, alpha * 255.0)));
-  c1 := TColor((LongWord(col1) and $00FFFFFF) or (LongWord(a) shl 24));
-  c2 := TColor((LongWord(col2) and $00FFFFFF) or (LongWord(a) shl 24));
-  c3 := TColor((LongWord(col3) and $00FFFFFF) or (LongWord(a) shl 24));
-  c4 := TColor((LongWord(col4) and $00FFFFFF) or (LongWord(a) shl 24));
-
-  xl := 0.0;
-  yt := 0.0;
-  xr := xl + width * xscale;
-  yb := yt + height * yscale;
-
-  u1 := left / Tex_Textures[ind].texW;
-  v1 := top / Tex_Textures[ind].texH;
-  u2 := (left + width) / Tex_Textures[ind].texW;
-  v2 := (top + height) / Tex_Textures[ind].texH;
-
-  glEnable(GL_TEXTURE_2D);
-  MyBindTexture(Tex_Textures[ind].glTex);
-
-  if Abs(rot) >= 0.01 then
+  if not GR_Texture_Exists(ind) then Exit;
+  c1 := GR_Color_To_D3DColor(col1, alpha);
+  c2 := GR_Color_To_D3DColor(col2, alpha);
+  c3 := GR_Color_To_D3DColor(col3, alpha);
+  c4 := GR_Color_To_D3DColor(col4, alpha);
+  with Tex_Textures[ind] do
   begin
-    s := Sin(rot);
-    co := Cos(rot);
-    DrawIt_Color(
-      ind,
-      x + co * xl + s * yt, y - s * xl + co * yt,
-      x + co * xr + s * yt, y - s * xr + co * yt,
-      x + co * xr + s * yb, y - s * xr + co * yb,
-      x + co * xl + s * yb, y - s * xl + co * yb,
-      u1, v1, u2, v2, c1, c2, c3, c4);
-  end
-  else
-  begin
-    DrawIt_Color(
-      ind,
-      x + xl, y + yt,
-      x + xr, y + yt,
-      x + xr, y + yb,
-      x + xl, y + yb,
-      u1, v1, u2, v2, c1, c2, c3, c4);
+    if left < 0 then
+    begin
+      width := width + left;
+      x := x - left * xscale;
+      left := 0;
+    end;
+    if top < 0 then
+    begin
+      height := height + top;
+      y := y - top * yscale;
+      top := 0;
+    end;
+    if left + width > w then width := w - left;
+    if top + height > h then height := h - top;
+    if (width <= 0) or (height <= 0) then Exit;
+
+    u1 := left / texW;
+    v1 := top / texH;
+    u2 := (left + width) / texW;
+    v2 := (top + height) / texH;
+    xl := -0.5;
+    yt := -0.5;
+    xr := width * xscale - 0.5;
+    yb := height * yscale - 0.5;
+    if Abs(rot) >= 0.0001 then
+    begin
+      ss := Sin(rot);
+      cc := Cos(rot);
+      DrawPosQuadColor(tex,
+        x + xl * cc + yt * ss, y + yt * cc - xl * ss,
+        x + xr * cc + yt * ss, y + yt * cc - xr * ss,
+        x + xr * cc + yb * ss, y + yb * cc - xr * ss,
+        x + xl * cc + yb * ss, y + yb * cc - xl * ss,
+        u1, v1, u2, v2, c1, c2, c3, c4);
+    end
+    else
+    begin
+      DrawPosQuadColor(tex,
+        x + xl, y + yt,
+        x + xr, y + yt,
+        x + xr, y + yb,
+        x + xl, y + yb,
+        u1, v1, u2, v2, c1, c2, c3, c4);
+    end;
   end;
 end;
 
-procedure GR_Texture_Draw_Pos(ind: Integer; x1, y1, x2, y2, x3, y3, x4, y4, alpha: Real);
+procedure GR_Texture_Draw_Tiled(ind: Integer; xorig, yorig, x, y, xscale, yscale: Real;
+  htile, vtile: Boolean; rx, ry, rw, rh: Real; col: TColor; alpha: Real);
 var
-  c: TColor;
-  u2, v1, v2: Real;
+  d3dcol: TD3DColor;
+  sw, sh, xx, yy, xstart, ystart, xend, yend, tw, th: Real;
 begin
-  if not GR_Texture_Exists(ind) then
-    Exit;
-  glEnable(GL_TEXTURE_2D);
-  MyBindTexture(Tex_Textures[ind].glTex);
-  c := TColor(GR_Color_To_D3DColor($FFFFFF, alpha));
-  u2 := Tex_Textures[ind].w / Tex_Textures[ind].texW;
-  if Tex_Textures[ind].renderTarget then
+  if not GR_Texture_Exists(ind) then Exit;
+  if (xscale = 0.0) or (yscale = 0.0) then Exit;
+  d3dcol := GR_Color_To_D3DColor(col, alpha);
+  with Tex_Textures[ind] do
   begin
-    v1 := Tex_Textures[ind].h / Tex_Textures[ind].texH;
-    v2 := 0.0;
-  end
-  else
-  begin
-    v1 := 0.0;
-    v2 := Tex_Textures[ind].h / Tex_Textures[ind].texH;
-  end;
-  DrawIt_Color(ind, x1, y1, x2, y2, x3, y3, x4, y4, 0.0, v1, u2, v2, c, c, c, c);
-end;
+    sw := Abs(w * xscale);
+    sh := Abs(h * yscale);
+    if (sw <= 0.0) or (sh <= 0.0) then Exit;
 
-procedure GR_Texture_Draw_Tiled(ind: Integer; xorig, yorig, x, y, xscale, yscale: Real; htile, vtile: Boolean; rx, ry, rw, rh: Real; col: TColor; alpha: Real);
-var
-  tw, th, xx, yy, i: Integer;
-  alphaByte: Byte;
-  xl, yt, xr, yb: Real;
-  v: array[0..3] of TTexVertex;
-begin
-  if not GR_Texture_Exists(ind) then
-    Exit;
+    xstart := x - xorig * xscale;
+    ystart := y - yorig * yscale;
 
-  tw := Round(Tex_Textures[ind].w * xscale);
-  th := Round(Tex_Textures[ind].h * yscale);
-  if (tw <= 0) or (th <= 0) then
-    Exit;
+    if htile then
+    begin
+      xstart := rx + (xstart - rx) - Floor((xstart - rx) / sw) * sw;
+      if xstart > rx then xstart := xstart - sw;
+      xend := rx + rw;
+    end
+    else
+      xend := xstart + sw;
 
-  glEnable(GL_TEXTURE_2D);
-  MyBindTexture(Tex_Textures[ind].glTex);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-
-  alphaByte := Byte(Trunc(255.0 * alpha));
-
-  xl := -xscale * xorig;
-  yt := -yscale * yorig;
-  xr := xl + Tex_Textures[ind].w * xscale;
-  yb := yt + Tex_Textures[ind].h * yscale;
-
-  v[0].z := GR_Depth;
-  v[0].col := GR_Color_To_D3DColor(col, alpha);
-  v[0].u := 0.0;
-  v[0].v := 0.0;
-
-  v[1].z := GR_Depth;
-  v[1].col := GR_Color_To_D3DColor(col, alpha);
-  v[1].u := Tex_Textures[ind].w / Tex_Textures[ind].texW;
-  v[1].v := 0.0;
-
-  v[2].z := GR_Depth;
-  v[2].col := GR_Color_To_D3DColor(col, alpha);
-  v[2].u := Tex_Textures[ind].w / Tex_Textures[ind].texW;
-  v[2].v := Tex_Textures[ind].h / Tex_Textures[ind].texH;
-
-  v[3].z := GR_Depth;
-  v[3].col := GR_Color_To_D3DColor(col, alpha);
-  v[3].u := 0.0;
-  v[3].v := Tex_Textures[ind].h / Tex_Textures[ind].texH;
-
-  xx := Round(x);
-  if htile then
-  begin
-    xx := xx mod tw;
-    if xx > 0 then
-      xx := xx - tw;
-    while xx + tw < rx do
-      xx := xx + tw;
-  end;
-
-  while xx < rx + rw do
-  begin
-    yy := Round(y);
     if vtile then
     begin
-      yy := yy mod th;
-      if yy > 0 then
-        yy := yy - th;
-      while yy + th < ry do
-        yy := yy + th;
-    end;
+      ystart := ry + (ystart - ry) - Floor((ystart - ry) / sh) * sh;
+      if ystart > ry then ystart := ystart - sh;
+      yend := ry + rh;
+    end
+    else
+      yend := ystart + sh;
 
-    while yy < ry + rh do
+    tw := w / texW;
+    th := h / texH;
+
+    yy := ystart;
+    while yy < yend do
     begin
-      v[0].x := xx + xl;
-      v[0].y := yy + yt;
-      v[1].x := xx + xr;
-      v[1].y := v[0].y;
-      v[2].x := v[1].x;
-      v[2].y := yy + yb;
-      v[3].x := v[0].x;
-      v[3].y := v[2].y;
-
-      glBegin(GL_TRIANGLE_FAN);
-      for i := 0 to 3 do
+      xx := xstart;
+      while xx < xend do
       begin
-        glColor4ub(
-          v[i].col and $FF,
-          (v[i].col shr 8) and $FF,
-          (v[i].col shr 16) and $FF,
-          alphaByte);
-        glTexCoord2f(v[i].u, v[i].v);
-        glVertex3f(v[i].x, v[i].y, v[i].z);
+        if (xscale < 0) or (yscale < 0) then
+          DrawRectQuad(tex,
+            xx + IfThen(xscale < 0, sw, 0) - 0.5,
+            yy + IfThen(yscale < 0, sh, 0) - 0.5,
+            xx + IfThen(xscale < 0, 0, sw) - 0.5,
+            yy + IfThen(yscale < 0, 0, sh) - 0.5,
+            0.0, 0.0, tw, th, d3dcol)
+        else
+          DrawRectQuad(tex,
+            xx - 0.5, yy - 0.5, xx + sw - 0.5, yy + sh - 0.5,
+            0.0, 0.0, tw, th, d3dcol);
+        xx := xx + sw;
+        if not htile then Break;
       end;
-      glEnd;
-
-      if not vtile then
-        Break;
-      yy := yy + th;
+      yy := yy + sh;
+      if not vtile then Break;
     end;
-
-    if not htile then
-      Break;
-    xx := xx + tw;
   end;
 end;
 
-function GR_D3D_SetRenderTarget(ind: Integer): Boolean;
-begin
-  Result := False;
-  if g_Supports_GL_EXT_framebuffer_object then
-  begin
-    if ind = -1 then
-      glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, 0)
-    else if Tex_Textures[ind].renderTarget then
-      glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, Tex_Textures[ind].fbo);
-    Result := True;
-  end;
-end;
-
-function GR_D3D_GetRenderTarget: Integer;
-begin
-  Result := 0;
-end;
+finalization
+  GR_Texture_Init;
 
 end.

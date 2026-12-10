@@ -14,7 +14,7 @@ uses
   Instance_Class, Object_Class, Sprite_Main, Path_Main,
   Room_Class, Room_Main, Event_Main, Run_Global, Run_Command,
   Motion_Potential, Motion_Grid, Graphics_Transition, Support_Various,
-  Variable_BuiltIn, Graphics_OpenGL;
+  Variable_BuiltIn, Graphics_Direct3D;
 
 function F_MoveRandom(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var

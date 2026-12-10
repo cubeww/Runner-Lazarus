@@ -15,7 +15,7 @@ implementation
 
 uses
   Graphics, logger,
-  Graphics_OpenGL, Graphics_Surface, Graphics_Draw,
+  Graphics_Direct3D, Graphics_Surface, Graphics_Draw,
   Room_Draw, Run_Global, Code_Main, Code_Error, Code_Function,
   Extension_Main, Script_Main, Instance_Class;
 

@@ -5,7 +5,7 @@ unit Support_Various;
 interface
 
 uses
-  SysUtils, Classes, Graphics, sdl;
+  SysUtils, Classes, Graphics;
 
 procedure Timing_Init;
 function Timing_Time: Int64;
@@ -15,33 +15,52 @@ function StringToFont(str: string): TFont;
 
 implementation
 
+uses
+  Windows, Run_Main;
+
 var
-  Timing_Start: Int64;
+  Timing_Start: Int64 = 0;
 
 procedure Timing_Init;
+var
+  freq: Int64;
 begin
-  Timing_Start := Int64(1000) * SDL_GetTicks;
+  if QueryPerformanceFrequency(freq) then
+    QueryPerformanceCounter(Timing_Start)
+  else
+    Timing_Start := Int64(1000) * Int64(GetTickCount);
 end;
 
 function Timing_Time: Int64;
+var
+  freq, cur: Int64;
 begin
-  Result := Int64(1000) * SDL_GetTicks - Timing_Start;
+  if QueryPerformanceFrequency(freq) then
+  begin
+    QueryPerformanceCounter(cur);
+    Result := Trunc(((cur - Timing_Start) / freq) * 1000000.0);
+  end
+  else
+    Result := Int64(1000) * Int64(GetTickCount) - Timing_Start;
 end;
 
 procedure Timing_Sleep(t: Int64);
 var
-  startTime, curTime: Int64;
+  startTime, endTime, curTime: Int64;
 begin
   if t > 0 then
   begin
     startTime := Timing_Time;
+    endTime := startTime + t;
     if t >= 2000 then
-      SDL_Delay((t - 1000) div 1000);
-    repeat
-      curTime := Timing_Time;
-      if curTime < startTime then
-        Break;
-    until curTime >= startTime + t;
+      Sleep(DWORD((t - 1000) div 1000));
+    if Timing_Time < endTime then
+    begin
+      repeat
+        Run_ProcessMessages;
+        curTime := Timing_Time;
+      until (curTime < startTime) or (curTime >= endTime);
+    end;
   end;
 end;
 

@@ -55,17 +55,21 @@ procedure GR_Draw_Healthbar(x1, y1, x2, y2, amount: Real;
 implementation
 
 uses
-  Math, GL, Graphics_Support, Graphics_OpenGL, Graphics_Texture, Graphics_3D;
+  Windows, Math, Direct3D8, Graphics_Support, Graphics_Direct3D, Graphics_Texture, Graphics_3D;
+
+const
+  D3DFVF_DRAW2D = D3DFVF_XYZ or D3DFVF_DIFFUSE; { 66 }
+  D3DFVF_PRIM2D = D3DFVF_XYZ or D3DFVF_DIFFUSE or D3DFVF_TEX1; { 322 }
 
 type
   TDrawVertex = packed record
     x, y, z: Single;
-    col: LongWord;
+    col: TD3DColor;
   end;
 
   TPrimVertex = packed record
     x, y, z: Single;
-    col: LongWord;
+    col: TD3DColor;
     tu, tv: Single;
   end;
 
@@ -81,6 +85,14 @@ var
   Circ_Sin: array[0..64] of Real;
   Prim_V: array[0..31999] of TPrimVertex;
 
+procedure DrawUntextured(primType, primCount: DWORD); inline;
+begin
+  if (GR_D3D_Device = nil) or (primCount = 0) then Exit;
+  GR_D3D_Device.SetTexture(0, nil);
+  GR_D3D_Device.SetVertexShader(D3DFVF_DRAW2D);
+  GR_D3D_Device.DrawPrimitiveUP(primType, primCount, @V[0], SizeOf(TDrawVertex));
+end;
+
 procedure GR_Draw_Set_Color(col: TColor);
 begin
   Draw_Color := GR_Color_To_D3DColor(col, Draw_Alpha);
@@ -94,7 +106,7 @@ end;
 
 function GR_Draw_Get_Color: TColor;
 begin
-  Result := TColor(Draw_Color);
+  Result := GR_D3DColor_To_Color(Draw_Color);
 end;
 
 function GR_Draw_Get_Alpha: Real;
@@ -109,34 +121,14 @@ end;
 
 procedure GR_Draw_Clear(col: TColor);
 begin
-  glClearColor(
-    (col and $FF) / 255.0,
-    ((col and $FF00) shr 8) / 255.0,
-    ((col and $FF0000) shr 16) / 255.0,
-    255.0);
-  glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT);
+  if GR_D3D_Device = nil then Exit;
+  GR_D3D_Device.Clear(0, nil, D3DCLEAR_TARGET or D3DCLEAR_ZBUFFER, GR_Color_To_D3DColor(col, 1.0), 1.0, 0);
 end;
 
 procedure GR_Draw_Clear_Alpha(col: TColor; alpha: Real);
 begin
-  glClearColor(
-    (col and $FF) / 255.0,
-    ((col and $FF00) shr 8) / 255.0,
-    ((col and $FF0000) shr 16) / 255.0,
-    alpha);
-  glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT);
-end;
-
-procedure BeginTexParams;
-begin
-  glDisable(GL_TEXTURE_2D);
-  glEnable(GL_BLEND);
-  GR_D3D_Reset_BlendMode;
-end;
-
-procedure EndTexParams;
-begin
-  glEnable(GL_TEXTURE_2D);
+  if GR_D3D_Device = nil then Exit;
+  GR_D3D_Device.Clear(0, nil, D3DCLEAR_TARGET or D3DCLEAR_ZBUFFER, GR_Color_To_D3DColor(col, alpha), 1.0, 0);
 end;
 
 procedure GR_Draw_Point(x, y: Real);
@@ -145,403 +137,149 @@ begin
   V[0].y := y;
   V[0].z := GR_Depth;
   V[0].col := Draw_Color;
-  BeginTexParams;
-  glBegin(GL_POINTS);
-  glColor4ub(
-    Byte(V[0].col and $FF),
-    Byte((V[0].col shr 8) and $FF),
-    Byte((V[0].col shr 16) and $FF),
-    Byte((V[0].col shr 24) and $FF));
-  glVertex3f(V[0].x, V[0].y, V[0].z);
-  glEnd;
-  EndTexParams;
+  DrawUntextured(D3DPT_POINTLIST, 1);
 end;
 
 procedure GR_Draw_Point_Ext(x, y: Real; col: TColor);
 begin
-  V[0].x := x;
-  V[0].y := y;
+  V[0].x := x + 0.01;
+  V[0].y := y + 0.01;
   V[0].z := GR_Depth;
   V[0].col := GR_Color_To_D3DColor(col, Draw_Alpha);
-  BeginTexParams;
-  glBegin(GL_POINTS);
-  glColor4ub(
-    Byte(V[0].col and $FF),
-    Byte((V[0].col shr 8) and $FF),
-    Byte((V[0].col shr 16) and $FF),
-    Byte((V[0].col shr 24) and $FF));
-  glVertex3f(V[0].x, V[0].y, V[0].z);
-  glEnd;
-  EndTexParams;
+  DrawUntextured(D3DPT_POINTLIST, 1);
 end;
 
 procedure GR_Draw_Line(x1, y1, x2, y2: Real);
-var
-  i: Integer;
 begin
-  V[0].x := x1;
-  V[0].y := y1;
+  V[0].x := x1 + 0.01;
+  V[0].y := y1 + 0.01;
   V[0].z := GR_Depth;
   V[0].col := Draw_Color;
-  V[1].x := x2;
-  V[1].y := y2;
+  V[1].x := x2 + 0.01;
+  V[1].y := y2 + 0.01;
   V[1].z := GR_Depth;
   V[1].col := Draw_Color;
-  BeginTexParams;
-  glBegin(GL_LINES);
-  for i := 0 to 1 do
-  begin
-    glColor4ub(
-      Byte(V[i].col and $FF),
-      Byte((V[i].col shr 8) and $FF),
-      Byte((V[i].col shr 16) and $FF),
-      Byte((V[i].col shr 24) and $FF));
-    glVertex3f(V[i].x, V[i].y, V[i].z);
-  end;
-  glEnd;
-  EndTexParams;
+  DrawUntextured(D3DPT_LINELIST, 1);
 end;
 
 procedure GR_Draw_Line_Width(x1, y1, x2, y2, w: Real);
 var
   len, dx, dy: Real;
-  i: Integer;
 begin
   len := Sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
   if len = 0.0 then Exit;
   dx := w * 0.5 * (x2 - x1) / len;
   dy := w * 0.5 * (y2 - y1) / len;
-  V[0].x := x1 - dy;
-  V[0].y := y1 + dx;
-  V[0].z := GR_Depth;
-  V[0].col := Draw_Color;
-  V[1].x := x2 - dy;
-  V[1].y := y2 + dx;
-  V[1].z := GR_Depth;
-  V[1].col := Draw_Color;
-  V[2].x := x2 + dy;
-  V[2].y := y2 - dx;
-  V[2].z := GR_Depth;
-  V[2].col := Draw_Color;
-  V[3].x := x1 + dy;
-  V[3].y := y1 - dx;
-  V[3].z := GR_Depth;
-  V[3].col := Draw_Color;
-  BeginTexParams;
-  glBegin(GL_TRIANGLE_FAN);
-  for i := 0 to 3 do
-  begin
-    glColor4ub(
-      Byte(V[i].col and $FF),
-      Byte((V[i].col shr 8) and $FF),
-      Byte((V[i].col shr 16) and $FF),
-      Byte((V[i].col shr 24) and $FF));
-    glVertex3f(V[i].x, V[i].y, V[i].z);
-  end;
-  glEnd;
-  EndTexParams;
+  V[0].x := x1 - dy; V[0].y := y1 + dx; V[0].z := GR_Depth; V[0].col := Draw_Color;
+  V[1].x := x2 - dy; V[1].y := y2 + dx; V[1].z := GR_Depth; V[1].col := Draw_Color;
+  V[2].x := x2 + dy; V[2].y := y2 - dx; V[2].z := GR_Depth; V[2].col := Draw_Color;
+  V[3].x := x1 + dy; V[3].y := y1 - dx; V[3].z := GR_Depth; V[3].col := Draw_Color;
+  DrawUntextured(D3DPT_TRIANGLEFAN, 2);
 end;
 
 procedure GR_Draw_Line_Ext(x1, y1, x2, y2: Real; col1, col2: TColor);
-var
-  i: Integer;
 begin
-  V[0].x := x1;
-  V[0].y := y1;
+  V[0].x := x1 + 0.01;
+  V[0].y := y1 + 0.01;
   V[0].z := GR_Depth;
   V[0].col := GR_Color_To_D3DColor(col1, Draw_Alpha);
-  V[1].x := x2;
-  V[1].y := y2;
+  V[1].x := x2 + 0.01;
+  V[1].y := y2 + 0.01;
   V[1].z := GR_Depth;
   V[1].col := GR_Color_To_D3DColor(col2, Draw_Alpha);
-  BeginTexParams;
-  glBegin(GL_LINES);
-  for i := 0 to 1 do
-  begin
-    glColor4ub(
-      Byte(V[i].col and $FF),
-      Byte((V[i].col shr 8) and $FF),
-      Byte((V[i].col shr 16) and $FF),
-      Byte((V[i].col shr 24) and $FF));
-    glVertex3f(V[i].x, V[i].y, V[i].z);
-  end;
-  glEnd;
-  EndTexParams;
+  DrawUntextured(D3DPT_LINELIST, 1);
 end;
 
 procedure GR_Draw_Line_Width_Ext(x1, y1, x2, y2, w: Real; col1, col2: TColor);
 var
   len, dx, dy: Real;
-  i: Integer;
+  c1, c2: TD3DColor;
 begin
   len := Sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
   if len = 0.0 then Exit;
   dx := w * 0.5 * (x2 - x1) / len;
   dy := w * 0.5 * (y2 - y1) / len;
-  V[0].x := x1 - dy;
-  V[0].y := y1 + dx;
-  V[0].z := GR_Depth;
-  V[0].col := GR_Color_To_D3DColor(col1, Draw_Alpha);
-  V[1].x := x2 - dy;
-  V[1].y := y2 + dx;
-  V[1].z := GR_Depth;
-  V[1].col := GR_Color_To_D3DColor(col2, Draw_Alpha);
-  V[2].x := x2 + dy;
-  V[2].y := y2 - dx;
-  V[2].z := GR_Depth;
-  V[2].col := GR_Color_To_D3DColor(col2, Draw_Alpha);
-  V[3].x := x1 + dy;
-  V[3].y := y1 - dx;
-  V[3].z := GR_Depth;
-  V[3].col := GR_Color_To_D3DColor(col1, Draw_Alpha);
-  BeginTexParams;
-  glBegin(GL_TRIANGLE_FAN);
-  for i := 0 to 3 do
-  begin
-    glColor4ub(
-      Byte(V[i].col and $FF),
-      Byte((V[i].col shr 8) and $FF),
-      Byte((V[i].col shr 16) and $FF),
-      Byte((V[i].col shr 24) and $FF));
-    glVertex3f(V[i].x, V[i].y, V[i].z);
-  end;
-  glEnd;
-  EndTexParams;
+  c1 := GR_Color_To_D3DColor(col1, Draw_Alpha);
+  c2 := GR_Color_To_D3DColor(col2, Draw_Alpha);
+  V[0].x := x1 - dy; V[0].y := y1 + dx; V[0].z := GR_Depth; V[0].col := c1;
+  V[1].x := x2 - dy; V[1].y := y2 + dx; V[1].z := GR_Depth; V[1].col := c2;
+  V[2].x := x2 + dy; V[2].y := y2 - dx; V[2].z := GR_Depth; V[2].col := c2;
+  V[3].x := x1 + dy; V[3].y := y1 - dx; V[3].z := GR_Depth; V[3].col := c1;
+  DrawUntextured(D3DPT_TRIANGLEFAN, 2);
 end;
 
 procedure GR_Draw_Triangle(x1, y1, x2, y2, x3, y3: Real; outline: Boolean);
-var
-  i: Integer;
 begin
-  V[0].x := x1;
-  V[0].y := y1;
-  V[0].z := GR_Depth;
-  V[0].col := Draw_Color;
-  V[1].x := x2;
-  V[1].y := y2;
-  V[1].z := GR_Depth;
-  V[1].col := Draw_Color;
-  V[2].x := x3;
-  V[2].y := y3;
-  V[2].z := GR_Depth;
-  V[2].col := Draw_Color;
-  BeginTexParams;
+  V[0].x := x1; V[0].y := y1; V[0].z := GR_Depth; V[0].col := Draw_Color;
+  V[1].x := x2; V[1].y := y2; V[1].z := GR_Depth; V[1].col := Draw_Color;
+  V[2].x := x3; V[2].y := y3; V[2].z := GR_Depth; V[2].col := Draw_Color;
   if outline then
   begin
     V[3] := V[0];
-    glBegin(GL_LINE_STRIP);
-    { Note: original YoYo70 binary loops 0..2 despite copying V[3] := V[0] }
-    for i := 0 to 2 do
-    begin
-      glColor4ub(
-        Byte(V[i].col and $FF),
-        Byte((V[i].col shr 8) and $FF),
-        Byte((V[i].col shr 16) and $FF),
-        Byte((V[i].col shr 24) and $FF));
-      glVertex3f(V[i].x, V[i].y, V[i].z);
-    end;
+    DrawUntextured(D3DPT_LINESTRIP, 3);
   end
   else
-  begin
-    glBegin(GL_TRIANGLES);
-    for i := 0 to 2 do
-    begin
-      glColor4ub(
-        Byte(V[i].col and $FF),
-        Byte((V[i].col shr 8) and $FF),
-        Byte((V[i].col shr 16) and $FF),
-        Byte((V[i].col shr 24) and $FF));
-      glVertex3f(V[i].x, V[i].y, V[i].z);
-    end;
-  end;
-  glEnd;
-  EndTexParams;
+    DrawUntextured(D3DPT_TRIANGLELIST, 1);
 end;
 
 procedure GR_Draw_Triangle_Ext(x1, y1, x2, y2, x3, y3: Real; col1, col2, col3: TColor; outline: Boolean);
-var
-  i: Integer;
 begin
-  V[0].x := x1;
-  V[0].y := y1;
-  V[0].z := GR_Depth;
-  V[0].col := GR_Color_To_D3DColor(col1, Draw_Alpha);
-  V[1].x := x2;
-  V[1].y := y2;
-  V[1].z := GR_Depth;
-  V[1].col := GR_Color_To_D3DColor(col2, Draw_Alpha);
-  V[2].x := x3;
-  V[2].y := y3;
-  V[2].z := GR_Depth;
-  V[2].col := GR_Color_To_D3DColor(col3, Draw_Alpha);
-  BeginTexParams;
+  V[0].x := x1; V[0].y := y1; V[0].z := GR_Depth; V[0].col := GR_Color_To_D3DColor(col1, Draw_Alpha);
+  V[1].x := x2; V[1].y := y2; V[1].z := GR_Depth; V[1].col := GR_Color_To_D3DColor(col2, Draw_Alpha);
+  V[2].x := x3; V[2].y := y3; V[2].z := GR_Depth; V[2].col := GR_Color_To_D3DColor(col3, Draw_Alpha);
   if outline then
   begin
-    glBegin(GL_LINE_STRIP);
-    { Note: original YoYo70 binary loops 0..3 without setting V[3] := V[0] }
-    for i := 0 to 3 do
-    begin
-      glColor4ub(
-        Byte(V[i].col and $FF),
-        Byte((V[i].col shr 8) and $FF),
-        Byte((V[i].col shr 16) and $FF),
-        Byte((V[i].col shr 24) and $FF));
-      glVertex3f(V[i].x, V[i].y, V[i].z);
-    end;
+    V[3] := V[0];
+    DrawUntextured(D3DPT_LINESTRIP, 3);
   end
   else
-  begin
-    glBegin(GL_TRIANGLES);
-    for i := 0 to 2 do
-    begin
-      glColor4ub(
-        Byte(V[i].col and $FF),
-        Byte((V[i].col shr 8) and $FF),
-        Byte((V[i].col shr 16) and $FF),
-        Byte((V[i].col shr 24) and $FF));
-      glVertex3f(V[i].x, V[i].y, V[i].z);
-    end;
-  end;
-  glEnd;
-  EndTexParams;
+    DrawUntextured(D3DPT_TRIANGLELIST, 1);
 end;
 
 procedure GR_Draw_Rectangle(x1, y1, x2, y2: Real; outline: Boolean);
 var
   t: Real;
-  i: Integer;
 begin
-  if x2 < x1 then
-  begin
-    t := x2;
-    x2 := x1;
-    x1 := t;
-  end;
-  if y2 < y1 then
-  begin
-    t := y2;
-    y2 := y1;
-    y1 := t;
-  end;
+  if x2 < x1 then begin t := x2; x2 := x1; x1 := t; end;
+  if y2 < y1 then begin t := y2; y2 := y1; y1 := t; end;
   if x2 = Floor(x2) then x2 := x2 + 0.01;
   if y2 = Floor(y2) then y2 := y2 + 0.01;
 
-  V[0].x := x1;
-  V[0].y := y1;
-  V[0].z := GR_Depth;
-  V[0].col := Draw_Color;
-  V[1].x := x2;
-  V[1].y := y1;
-  V[1].z := GR_Depth;
-  V[1].col := Draw_Color;
-  V[2].x := x2;
-  V[2].y := y2;
-  V[2].z := GR_Depth;
-  V[2].col := Draw_Color;
-  V[3].x := x1;
-  V[3].y := y2;
-  V[3].z := GR_Depth;
-  V[3].col := Draw_Color;
+  V[0].x := x1; V[0].y := y1; V[0].z := GR_Depth; V[0].col := Draw_Color;
+  V[1].x := x2; V[1].y := y1; V[1].z := GR_Depth; V[1].col := Draw_Color;
+  V[2].x := x2; V[2].y := y2; V[2].z := GR_Depth; V[2].col := Draw_Color;
+  V[3].x := x1; V[3].y := y2; V[3].z := GR_Depth; V[3].col := Draw_Color;
 
-  BeginTexParams;
   if outline then
   begin
     V[4] := V[0];
-    glBegin(GL_LINE_STRIP);
-    for i := 0 to 4 do
-    begin
-      glColor4ub(
-        Byte(V[i].col and $FF),
-        Byte((V[i].col shr 8) and $FF),
-        Byte((V[i].col shr 16) and $FF),
-        Byte((V[i].col shr 24) and $FF));
-      glVertex3f(V[i].x, V[i].y, V[i].z);
-    end;
+    DrawUntextured(D3DPT_LINESTRIP, 4);
   end
   else
-  begin
-    glBegin(GL_TRIANGLE_FAN);
-    for i := 0 to 3 do
-    begin
-      glColor4ub(
-        Byte(V[i].col and $FF),
-        Byte((V[i].col shr 8) and $FF),
-        Byte((V[i].col shr 16) and $FF),
-        Byte((V[i].col shr 24) and $FF));
-      glVertex3f(V[i].x, V[i].y, V[i].z);
-    end;
-  end;
-  glEnd;
-  EndTexParams;
+    DrawUntextured(D3DPT_TRIANGLEFAN, 2);
 end;
 
 procedure GR_Draw_Rectangle_Ext(x1, y1, x2, y2: Real; col1, col2, col3, col4: TColor; outline: Boolean);
 var
   t: Real;
-  i: Integer;
 begin
-  if x2 < x1 then
-  begin
-    t := x2;
-    x2 := x1;
-    x1 := t;
-  end;
-  if y2 < y1 then
-  begin
-    t := y2;
-    y2 := y1;
-    y1 := t;
-  end;
+  if x2 < x1 then begin t := x2; x2 := x1; x1 := t; end;
+  if y2 < y1 then begin t := y2; y2 := y1; y1 := t; end;
   if x2 = Floor(x2) then x2 := x2 + 0.01;
   if y2 = Floor(y2) then y2 := y2 + 0.01;
 
-  V[0].x := x1;
-  V[0].y := y1;
-  V[0].z := GR_Depth;
-  V[0].col := GR_Color_To_D3DColor(col1, Draw_Alpha);
-  V[1].x := x2;
-  V[1].y := y1;
-  V[1].z := GR_Depth;
-  V[1].col := GR_Color_To_D3DColor(col2, Draw_Alpha);
-  V[2].x := x2;
-  V[2].y := y2;
-  V[2].z := GR_Depth;
-  V[2].col := GR_Color_To_D3DColor(col3, Draw_Alpha);
-  V[3].x := x1;
-  V[3].y := y2;
-  V[3].z := GR_Depth;
-  V[3].col := GR_Color_To_D3DColor(col4, Draw_Alpha);
+  V[0].x := x1; V[0].y := y1; V[0].z := GR_Depth; V[0].col := GR_Color_To_D3DColor(col1, Draw_Alpha);
+  V[1].x := x2; V[1].y := y1; V[1].z := GR_Depth; V[1].col := GR_Color_To_D3DColor(col2, Draw_Alpha);
+  V[2].x := x2; V[2].y := y2; V[2].z := GR_Depth; V[2].col := GR_Color_To_D3DColor(col3, Draw_Alpha);
+  V[3].x := x1; V[3].y := y2; V[3].z := GR_Depth; V[3].col := GR_Color_To_D3DColor(col4, Draw_Alpha);
 
-  BeginTexParams;
   if outline then
   begin
     V[4] := V[0];
-    glBegin(GL_LINE_STRIP);
-    for i := 0 to 4 do
-    begin
-      glColor4ub(
-        Byte(V[i].col and $FF),
-        Byte((V[i].col shr 8) and $FF),
-        Byte((V[i].col shr 16) and $FF),
-        Byte((V[i].col shr 24) and $FF));
-      glVertex3f(V[i].x, V[i].y, V[i].z);
-    end;
+    DrawUntextured(D3DPT_LINESTRIP, 4);
   end
   else
-  begin
-    glBegin(GL_TRIANGLE_FAN);
-    for i := 0 to 3 do
-    begin
-      glColor4ub(
-        Byte(V[i].col and $FF),
-        Byte((V[i].col shr 8) and $FF),
-        Byte((V[i].col shr 16) and $FF),
-        Byte((V[i].col shr 24) and $FF));
-      glVertex3f(V[i].x, V[i].y, V[i].z);
-    end;
-  end;
-  glEnd;
-  EndTexParams;
+    DrawUntextured(D3DPT_TRIANGLEFAN, 2);
 end;
 
 procedure GR_Draw_Circle_Precision(prec: Integer);
@@ -557,7 +295,7 @@ begin
   end;
 end;
 
-procedure _Draw_Ellipse(x1, y1, x2, y2: Real; col1, col2: TColor; outline: Boolean);
+procedure _Draw_Ellipse(x1, y1, x2, y2: Real; col1, col2: TD3DColor; outline: Boolean);
 var
   rx, ry: Real;
   i: Integer;
@@ -567,73 +305,52 @@ begin
   V[0].x := (x2 + x1) / 2.0;
   V[0].y := (y2 + y1) / 2.0;
   V[0].z := GR_Depth;
-  V[0].col := LongWord(col1);
+  V[0].col := col1;
   for i := 1 to Circ_Steps + 1 do
   begin
     V[i].x := (x2 + x1) / 2.0 + rx * Circ_Cos[i - 1];
     V[i].y := (y2 + y1) / 2.0 + ry * Circ_Sin[i - 1];
     V[i].z := GR_Depth;
-    V[i].col := LongWord(col2);
+    V[i].col := col2;
   end;
-  BeginTexParams;
   if outline then
   begin
-    V[0] := V[Circ_Steps];
-    glBegin(GL_LINE_STRIP);
-    for i := 0 to Circ_Steps do
-    begin
-      glColor4ub(
-        Byte(V[i].col and $FF),
-        Byte((V[i].col shr 8) and $FF),
-        Byte((V[i].col shr 16) and $FF),
-        Byte((V[i].col shr 24) and $FF));
-      glVertex3f(V[i].x, V[i].y, V[i].z);
-    end;
+    if GR_D3D_Device = nil then Exit;
+    GR_D3D_Device.SetTexture(0, nil);
+    GR_D3D_Device.SetVertexShader(D3DFVF_DRAW2D);
+    GR_D3D_Device.DrawPrimitiveUP(D3DPT_LINESTRIP, DWORD(Circ_Steps), @V[1], SizeOf(TDrawVertex));
   end
   else
-  begin
-    glBegin(GL_TRIANGLE_FAN);
-    for i := 0 to Circ_Steps + 1 do
-    begin
-      glColor4ub(
-        Byte(V[i].col and $FF),
-        Byte((V[i].col shr 8) and $FF),
-        Byte((V[i].col shr 16) and $FF),
-        Byte((V[i].col shr 24) and $FF));
-      glVertex3f(V[i].x, V[i].y, V[i].z);
-    end;
-  end;
-  glEnd;
-  EndTexParams;
+    DrawUntextured(D3DPT_TRIANGLEFAN, DWORD(Circ_Steps));
 end;
 
 procedure GR_Draw_Circle(x, y, r: Real; outline: Boolean);
 begin
-  _Draw_Ellipse(x - r, y - r, x + r, y + r, TColor(Draw_Color), TColor(Draw_Color), outline);
+  _Draw_Ellipse(x - r, y - r, x + r, y + r, Draw_Color, Draw_Color, outline);
 end;
 
 procedure GR_Draw_Circle_Ext(x, y, r: Real; col1, col2: TColor; outline: Boolean);
 begin
   _Draw_Ellipse(x - r, y - r, x + r, y + r,
-    TColor(GR_Color_To_D3DColor(col1, Draw_Alpha)),
-    TColor(GR_Color_To_D3DColor(col2, Draw_Alpha)),
+    GR_Color_To_D3DColor(col1, Draw_Alpha),
+    GR_Color_To_D3DColor(col2, Draw_Alpha),
     outline);
 end;
 
 procedure GR_Draw_Ellipse(x1, y1, x2, y2: Real; outline: Boolean);
 begin
-  _Draw_Ellipse(x1, y1, x2, y2, TColor(Draw_Color), TColor(Draw_Color), outline);
+  _Draw_Ellipse(x1, y1, x2, y2, Draw_Color, Draw_Color, outline);
 end;
 
 procedure GR_Draw_Ellipse_Ext(x1, y1, x2, y2: Real; col1, col2: TColor; outline: Boolean);
 begin
   _Draw_Ellipse(x1, y1, x2, y2,
-    TColor(GR_Color_To_D3DColor(col1, Draw_Alpha)),
-    TColor(GR_Color_To_D3DColor(col2, Draw_Alpha)),
+    GR_Color_To_D3DColor(col1, Draw_Alpha),
+    GR_Color_To_D3DColor(col2, Draw_Alpha),
     outline);
 end;
 
-procedure _Draw_RoundRect(x1, y1, x2, y2, rx, ry: Real; col1, col2: TColor; outline: Boolean);
+procedure _Draw_RoundRect(x1, y1, x2, y2, rx, ry: Real; col1, col2: TD3DColor; outline: Boolean);
 var
   cx, cy, dx, dy: Real;
   i: Integer;
@@ -647,112 +364,71 @@ begin
   V[0].x := cx;
   V[0].y := cy;
   V[0].z := GR_Depth;
-  V[0].col := LongWord(col1);
+  V[0].col := col1;
 
   for i := 0 to Circ_Steps div 4 do
   begin
     V[i + 1].x := cx + dx + rx * Circ_Cos[i] / 2.0;
     V[i + 1].y := cy + dy + ry * Circ_Sin[i] / 2.0;
     V[i + 1].z := GR_Depth;
-    V[i + 1].col := LongWord(col2);
+    V[i + 1].col := col2;
   end;
   for i := Circ_Steps div 4 to Circ_Steps div 2 do
   begin
     V[i + 2].x := cx - dx + rx * Circ_Cos[i] / 2.0;
     V[i + 2].y := cy + dy + ry * Circ_Sin[i] / 2.0;
     V[i + 2].z := GR_Depth;
-    V[i + 2].col := LongWord(col2);
+    V[i + 2].col := col2;
   end;
   for i := Circ_Steps div 2 to 3 * (Circ_Steps div 4) do
   begin
     V[i + 3].x := cx - dx + rx * Circ_Cos[i] / 2.0;
     V[i + 3].y := cy - dy + ry * Circ_Sin[i] / 2.0;
     V[i + 3].z := GR_Depth;
-    V[i + 3].col := LongWord(col2);
+    V[i + 3].col := col2;
   end;
   for i := 3 * (Circ_Steps div 4) to Circ_Steps do
   begin
     V[i + 4].x := cx + dx + rx * Circ_Cos[i] / 2.0;
     V[i + 4].y := cy - dy + ry * Circ_Sin[i] / 2.0;
     V[i + 4].z := GR_Depth;
-    V[i + 4].col := LongWord(col2);
+    V[i + 4].col := col2;
   end;
 
   V[Circ_Steps + 5] := V[1];
-  BeginTexParams;
   if outline then
   begin
-    V[0] := V[Circ_Steps + 5];
-    glBegin(GL_LINE_STRIP);
-    for i := 0 to Circ_Steps + 5 do
-    begin
-      glColor4ub(
-        Byte(V[i].col and $FF),
-        Byte((V[i].col shr 8) and $FF),
-        Byte((V[i].col shr 16) and $FF),
-        Byte((V[i].col shr 24) and $FF));
-      glVertex3f(V[i].x, V[i].y, V[i].z);
-    end;
+    if GR_D3D_Device = nil then Exit;
+    GR_D3D_Device.SetTexture(0, nil);
+    GR_D3D_Device.SetVertexShader(D3DFVF_DRAW2D);
+    GR_D3D_Device.DrawPrimitiveUP(D3DPT_LINESTRIP, DWORD(Circ_Steps + 4), @V[1], SizeOf(TDrawVertex));
   end
   else
-  begin
-    glBegin(GL_TRIANGLE_FAN);
-    for i := 0 to Circ_Steps + 5 do
-    begin
-      glColor4ub(
-        Byte(V[i].col and $FF),
-        Byte((V[i].col shr 8) and $FF),
-        Byte((V[i].col shr 16) and $FF),
-        Byte((V[i].col shr 24) and $FF));
-      glVertex3f(V[i].x, V[i].y, V[i].z);
-    end;
-  end;
-  glEnd;
-  EndTexParams;
+    DrawUntextured(D3DPT_TRIANGLEFAN, DWORD(Circ_Steps + 4));
 end;
 
 procedure GR_Draw_RoundRect(x1, y1, x2, y2, rx, ry: Real; outline: Boolean);
 var
   t: Real;
 begin
-  if x2 < x1 then
-  begin
-    t := x2;
-    x2 := x1;
-    x1 := t;
-  end;
-  if y2 < y1 then
-  begin
-    t := y2;
-    y2 := y1;
-    y1 := t;
-  end;
+  if x2 < x1 then begin t := x2; x2 := x1; x1 := t; end;
+  if y2 < y1 then begin t := y2; y2 := y1; y1 := t; end;
   if x2 = Floor(x2) then x2 := x2 + 0.01;
   if y2 = Floor(y2) then y2 := y2 + 0.01;
-  _Draw_RoundRect(x1, y1, x2, y2, rx, ry, TColor(Draw_Color), TColor(Draw_Color), outline);
+  _Draw_RoundRect(x1, y1, x2, y2, rx, ry, Draw_Color, Draw_Color, outline);
 end;
 
 procedure GR_Draw_RoundRect_Ext(x1, y1, x2, y2, rx, ry: Real; col1, col2: TColor; outline: Boolean);
 var
   t: Real;
 begin
-  if x2 < x1 then
-  begin
-    t := x2;
-    x2 := x1;
-    x1 := t;
-  end;
-  if y2 < y1 then
-  begin
-    t := y2;
-    y2 := y1;
-    y1 := t;
-  end;
+  if x2 < x1 then begin t := x2; x2 := x1; x1 := t; end;
+  if y2 < y1 then begin t := y2; y2 := y1; y1 := t; end;
   if x2 = Floor(x2) then x2 := x2 + 0.01;
   if y2 = Floor(y2) then y2 := y2 + 0.01;
   _Draw_RoundRect(x1, y1, x2, y2, rx, ry,
-    TColor(GR_Color_To_D3DColor(col1, Draw_Alpha)),
-    TColor(GR_Color_To_D3DColor(col2, Draw_Alpha)),
+    GR_Color_To_D3DColor(col1, Draw_Alpha),
+    GR_Color_To_D3DColor(col2, Draw_Alpha),
     outline);
 end;
 
@@ -821,33 +497,24 @@ end;
 
 procedure GR_Draw_Primitive_End;
 var
-  mode: GLenum;
-  i: Integer;
+  pt: DWORD;
+  pc: Integer;
 begin
-  if (Prim_Kind < 1) or (Prim_Kind > 6) then Exit;
+  if (GR_D3D_Device = nil) or (Prim_Kind < 1) or (Prim_Kind > 6) then Exit;
   case Prim_Kind of
-    1: mode := GL_POINTS;
-    2: mode := GL_LINES;
-    3: mode := GL_LINE_STRIP;
-    4: mode := GL_TRIANGLES;
-    5: mode := GL_TRIANGLE_STRIP;
-    6: mode := GL_TRIANGLE_FAN;
+    1: begin pt := D3DPT_POINTLIST; pc := Prim_Numb; end;
+    2: begin pt := D3DPT_LINELIST; pc := Prim_Numb div 2; end;
+    3: begin pt := D3DPT_LINESTRIP; pc := Prim_Numb - 1; end;
+    4: begin pt := D3DPT_TRIANGLELIST; pc := Prim_Numb div 3; end;
+    5: begin pt := D3DPT_TRIANGLESTRIP; pc := Prim_Numb - 2; end;
+    6: begin pt := D3DPT_TRIANGLEFAN; pc := Prim_Numb - 2; end;
   else
-    mode := GL_POINTS;
+    Exit;
   end;
+  if pc <= 0 then Exit;
   GR_Texture_Set(Prim_Tex);
-  glBegin(mode);
-  for i := 0 to Prim_Numb - 1 do
-  begin
-    glColor4ub(
-      Byte(Prim_V[i].col and $FF),
-      Byte((Prim_V[i].col shr 8) and $FF),
-      Byte((Prim_V[i].col shr 16) and $FF),
-      Byte((Prim_V[i].col shr 24) and $FF));
-    glTexCoord2f(Prim_V[i].tu, Prim_V[i].tv);
-    glVertex3f(Prim_V[i].x, Prim_V[i].y, Prim_V[i].z);
-  end;
-  glEnd;
+  GR_D3D_Device.SetVertexShader(D3DFVF_PRIM2D);
+  GR_D3D_Device.DrawPrimitiveUP(pt, DWORD(pc), @Prim_V[0], SizeOf(TPrimVertex));
   GR_Texture_Set(-1);
 end;
 
@@ -900,39 +567,12 @@ begin
   if amount > 100.0 then amount := 100.0;
   frac := amount / 100.0;
   case dir of
-    0:
-      begin
-        xx1 := x1;
-        yy1 := y1;
-        xx2 := x1 + frac * (x2 - x1);
-        yy2 := y2;
-      end;
-    1:
-      begin
-        xx1 := x2 - frac * (x2 - x1);
-        yy1 := y1;
-        xx2 := x2;
-        yy2 := y2;
-      end;
-    2:
-      begin
-        xx1 := x1;
-        yy1 := y1;
-        xx2 := x2;
-        yy2 := y1 + frac * (y2 - y1);
-      end;
-    3:
-      begin
-        xx1 := x1;
-        yy1 := y2 - frac * (y2 - y1);
-        xx2 := x2;
-        yy2 := y2;
-      end;
+    0: begin xx1 := x1; yy1 := y1; xx2 := x1 + frac * (x2 - x1); yy2 := y2; end;
+    1: begin xx1 := x2 - frac * (x2 - x1); yy1 := y1; xx2 := x2; yy2 := y2; end;
+    2: begin xx1 := x1; yy1 := y1; xx2 := x2; yy2 := y1 + frac * (y2 - y1); end;
+    3: begin xx1 := x1; yy1 := y2 - frac * (y2 - y1); xx2 := x2; yy2 := y2; end;
   else
-    xx1 := x1;
-    yy1 := y1;
-    xx2 := x1 + frac * (x2 - x1);
-    yy2 := y2;
+    xx1 := x1; yy1 := y1; xx2 := x1 + frac * (x2 - x1); yy2 := y2;
   end;
   if amount <= 50.0 then
     col := GR_Color_Merge(mincol, midcol, amount / 50.0)

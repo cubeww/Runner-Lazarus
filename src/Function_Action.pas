@@ -16,7 +16,7 @@ uses
   Script_Main, Event_Main, IO_Main, Help_Main, Option_Main,
   Run_Global, Run_Command, Run_Score,
   Motion_Potential, Particle_Main, Particle_Effect,
-  Graphics_OpenGL, Graphics_Window, Graphics_Draw, Graphics_Text,
+  Graphics_Direct3D, Graphics_Window, Graphics_Draw, Graphics_Text,
   Support_CD, Support_File, Support_Message, Support_Various;
 
 var

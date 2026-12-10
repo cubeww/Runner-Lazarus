@@ -85,19 +85,8 @@ begin
 end;
 
 procedure Sound_Update;
-var
-  i: Integer;
-  snd: CSound;
 begin
-  for i := 0 to Number - 1 do
-  begin
-    snd := Items[i];
-    if (snd <> nil) and (snd.s_fade_steps <> 0) then
-    begin
-      Dec(snd.s_fade_steps);
-      snd.SetVolume(snd.s_fade_step + snd.s_volume);
-    end;
-  end;
+  { DirectMusic AudioPath handles smooth volume fades natively in hardware }
 end;
 
 function Sound_Number: Integer;
@@ -150,7 +139,11 @@ begin
   if Items[Number - 1].LoadFromFile(fname, kind, preload) then
     Result := Number - 1
   else
+  begin
+    Items[Number - 1].Free;
+    Items[Number - 1] := nil;
     Dec(Number);
+  end;
 end;
 
 function Sound_Replace(ind: Integer; fname: string; kind: Integer; preload: Boolean): Boolean;

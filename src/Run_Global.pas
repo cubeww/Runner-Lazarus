@@ -5,10 +5,10 @@ unit Run_Global;
 interface
 
 uses
-  Graphics, sdl, SDLInput, Room_Class;
+  Graphics, Room_Class;
 
 var
-  // Initialized runtime state (typed constants / initialized globals)
+  // Initialized runtime state
   Run_Running: Boolean = False;
   Run_Paused: Boolean = False;
   Run_DoStep: Boolean = False;
@@ -35,14 +35,10 @@ var
   Display_Reset_Pending: Boolean = False;
   Display_Reset_AA: Integer = 0;
 
-  G_Video_Flags: UInt32 = 0;
-  G_InputManager: TSDLInputManager = nil;
   G_WindowColour: TColor = 0;
   G_Code_Error_Occured: Boolean = False;
   G_Resolution_Width: Integer = 640;
   G_Resolution_Height: Integer = 480;
-  G_Supports_GL_ARB_Texture_Rectangle: Boolean = False;
-  G_Supports_GL_EXT_Framebuffer_Object: Boolean = False;
 
   // Uninitialized runtime state
   Game_ID: Integer;
@@ -55,13 +51,6 @@ var
   Current_Room: Integer;
   New_Room: Integer;
 
-  G_Screen: PSDL_Surface;
-  G_Event: TSDL_Event;
-  G_VideoInfo: PSDL_VideoInfo;
-  G_ImgLoad: PSDL_Surface;
-  G_ImgBack: PSDL_Surface;
-  G_ImgFront: PSDL_Surface;
-
   DebugMode: Boolean;
   Current_Object: Integer;
   Current_Event_Type: Integer;
@@ -71,11 +60,4 @@ var
 
 implementation
 
-finalization
-  if G_ImgLoad <> nil then
-    SDL_FreeSurface(G_ImgLoad);
-  if G_ImgBack <> nil then
-    SDL_FreeSurface(G_ImgBack);
-  if G_ImgFront <> nil then
-    SDL_FreeSurface(G_ImgFront);
 end.

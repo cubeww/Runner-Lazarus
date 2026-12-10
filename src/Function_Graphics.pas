@@ -243,7 +243,7 @@ uses
   Background_Class, Background_Main,
   Path_Class, Path_Main,
   Support_Color,
-  Graphics_Display, Graphics_Window, Graphics_OpenGL, Graphics_Bitmap32,
+  Graphics_Display, Graphics_Window, Graphics_Direct3D, Graphics_Bitmap32,
   Graphics_Sync, Graphics_Draw, Graphics_Texture,
   Graphics_Text, Graphics_Surface;
 
@@ -339,6 +339,9 @@ begin
   else
     Display_Reset_AA := 0;
   Display_Reset_Pending := True;
+  GR_D3D_Set_AA(Display_Reset_AA);
+  if numb >= 2 then
+    GR_D3D_Set_Synchronization(args[1].val >= 0.5);
 end;
 
 function F_DisplayMouseGetX(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;

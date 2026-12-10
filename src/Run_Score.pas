@@ -29,15 +29,28 @@ procedure HighScore_Add(str: string; numb: Integer);
 implementation
 
 uses
-  SysUtils, Registry, GL, sdl, sdlutils,
-  Run_Global, Background_Main,
-  Graphics_OpenGL, Graphics_Texture, Graphics_Draw, Graphics_Text, Graphics_SDL;
+  SysUtils, Classes, Registry, Forms, Controls, StdCtrls, ExtCtrls,
+  Run_Global, Background_Main;
+
+type
+  TScoreForm = class(TForm)
+  public
+    BackImg: TImage;
+    RankLabels: array[1..10] of TLabel;
+    NameLabels: array[1..10] of TLabel;
+    ScoreLabels: array[1..10] of TLabel;
+    EscLabel: TLabel;
+    procedure FormShow(Sender: TObject);
+    procedure FormKeyPress(Sender: TObject; var Key: Char);
+    constructor CreateScore;
+  end;
 
 var
   reg: TRegistry = nil;
   mainkey: string = '\Software\Game Maker\Scores\';
-  NewInd: Integer;
-  NewName: string;
+  ScoreForm: TScoreForm = nil;
+  NewInd: Integer = -1;
+  NewName: string = '';
 
 function EncodeScore(name: string; val: Integer): string;
 var
@@ -124,20 +137,153 @@ begin
   reg.CloseKey;
 end;
 
+{ TScoreForm }
+
+constructor TScoreForm.CreateScore;
+var
+  i, y: Integer;
+begin
+  inherited CreateNew(nil, 0);
+  ClientWidth := 366;
+  ClientHeight := 360;
+  Position := poScreenCenter;
+  KeyPreview := True;
+  OnShow := FormShow;
+  OnKeyPress := FormKeyPress;
+
+  BackImg := TImage.Create(Self);
+  BackImg.Parent := Self;
+  BackImg.Align := alClient;
+  BackImg.Stretch := True;
+  BackImg.Visible := False;
+
+  y := 20;
+  for i := 1 to 10 do
+  begin
+    RankLabels[i] := TLabel.Create(Self);
+    RankLabels[i].Parent := Self;
+    RankLabels[i].Left := 16;
+    RankLabels[i].Top := y;
+    RankLabels[i].Width := 32;
+    RankLabels[i].AutoSize := False;
+    RankLabels[i].Alignment := taRightJustify;
+    RankLabels[i].Transparent := True;
+    RankLabels[i].Caption := IntToStr(i) + '.';
+
+    NameLabels[i] := TLabel.Create(Self);
+    NameLabels[i].Parent := Self;
+    NameLabels[i].Left := 58;
+    NameLabels[i].Top := y;
+    NameLabels[i].Width := 196;
+    NameLabels[i].AutoSize := False;
+    NameLabels[i].Transparent := True;
+
+    ScoreLabels[i] := TLabel.Create(Self);
+    ScoreLabels[i].Parent := Self;
+    ScoreLabels[i].Left := 260;
+    ScoreLabels[i].Top := y;
+    ScoreLabels[i].Width := 90;
+    ScoreLabels[i].AutoSize := False;
+    ScoreLabels[i].Alignment := taRightJustify;
+    ScoreLabels[i].Transparent := True;
+
+    Inc(y, 30);
+  end;
+
+  EscLabel := TLabel.Create(Self);
+  EscLabel.Parent := Self;
+  EscLabel.Left := 8;
+  EscLabel.Top := 332;
+  EscLabel.Width := 350;
+  EscLabel.AutoSize := False;
+  EscLabel.Alignment := taCenter;
+  EscLabel.Transparent := True;
+end;
+
+procedure TScoreForm.FormShow(Sender: TObject);
+var
+  i: Integer;
+  bmp: TBitmap;
+begin
+  Color := HighScore_BackColor;
+  BackImg.Visible := Background_Exists(HighScore_Background);
+  if BackImg.Visible then
+  begin
+    bmp := Background_Data(HighScore_Background).GetBitmap24;
+    if bmp <> nil then
+    begin
+      try
+        BackImg.Picture.Bitmap.Assign(bmp);
+      finally
+        bmp.Free;
+      end;
+    end
+    else
+      BackImg.Visible := False;
+  end;
+
+  Caption := HighScore_Caption;
+  EscLabel.Caption := HighScore_Esc;
+  EscLabel.Font.Color := HighScore_Color2;
+
+  for i := 1 to 10 do
+  begin
+    RankLabels[i].Font.Name := HighScore_FontName;
+    RankLabels[i].Font.Size := HighScore_FontSize;
+    RankLabels[i].Font.Style := HighScore_FontStyle;
+    RankLabels[i].Font.Color := HighScore_Color2;
+
+    NameLabels[i].Font.Name := HighScore_FontName;
+    NameLabels[i].Font.Size := HighScore_FontSize;
+    NameLabels[i].Font.Style := HighScore_FontStyle;
+    NameLabels[i].Font.Color := HighScore_Color2;
+    NameLabels[i].Caption := GetName(i);
+
+    ScoreLabels[i].Font.Name := HighScore_FontName;
+    ScoreLabels[i].Font.Size := HighScore_FontSize;
+    ScoreLabels[i].Font.Style := HighScore_FontStyle;
+    ScoreLabels[i].Font.Color := HighScore_Color2;
+    ScoreLabels[i].Caption := IntToStr(GetScore(i));
+  end;
+
+  if (NewInd >= 1) and (NewInd <= 10) then
+  begin
+    RankLabels[NewInd].Font.Color := HighScore_Color1;
+    NameLabels[NewInd].Font.Color := HighScore_Color1;
+    ScoreLabels[NewInd].Font.Color := HighScore_Color1;
+    NewName := '';
+    NameLabels[NewInd].Caption := '|';
+  end;
+end;
+
+procedure TScoreForm.FormKeyPress(Sender: TObject; var Key: Char);
+begin
+  if (Key = #27) or (Key = #13) then
+  begin
+    Close;
+    Exit;
+  end;
+  if (NewInd >= 1) and (NewInd <= 10) then
+  begin
+    if Key = #8 then
+    begin
+      if Length(NewName) >= 1 then
+      begin
+        NewName := Copy(NewName, 1, Length(NewName) - 1);
+        NameLabels[NewInd].Caption := NewName + '|';
+      end;
+    end
+    else if Ord(Key) >= 32 then
+    begin
+      NewName := NewName + Key;
+      NameLabels[NewInd].Caption := NewName + '|';
+    end;
+  end;
+end;
+
 procedure HighScore_Show(numb: Integer);
 var
   i, j: Integer;
-  x, y, w, h: Integer;
-  tx, ty: Integer;
-  mx, my: Integer;
-  r: TSDL_Rect;
-  backSurf: PSDL_Surface;
-  event: TSDL_Event;
-  done: Boolean;
-  caretPos, tick: Integer;
-  lastChar: Char;
-  dispName: string;
-  col: TColor;
 begin
   NewInd := -1;
   for i := 1 to 10 do
@@ -152,120 +298,16 @@ begin
     end;
   end;
 
-  GR_D3D_Set_View_Area(0.0, 0.0, G_Screen^.w, G_Screen^.h, 0.0);
-  GR_Text_Set_HAlign(0);
-  GR_Text_Set_VAlign(0);
+  if ScoreForm = nil then
+    ScoreForm := TScoreForm.CreateScore;
 
-  w := 366;
-  h := 400;
-  x := (G_Screen^.w - w) div 2;
-  y := (G_Screen^.h - h) div 2;
-  r := SDLRect(x, y, w, h);
+  if HighScore_Border then
+    ScoreForm.BorderStyle := bsDialog
+  else
+    ScoreForm.BorderStyle := bsNone;
 
-  SDL_EnableUNICODE(1);
-  NewName := '';
-  caretPos := 1;
-  tick := 0;
-  lastChar := #0;
-  mx := 0;
-  my := 0;
+  ScoreForm.ShowModal;
 
-  try
-    backSurf := nil;
-    if Background_Exists(HighScore_Background) then
-      backSurf := Background_Data(HighScore_Background).i_bitmap.surface;
-    done := False;
-    while not done do
-    begin
-      while SDL_PollEvent(@event) <> 0 do
-      begin
-        case event.type_ of
-          SDL_MOUSEBUTTONDOWN:
-            begin
-              mx := event.button.x;
-              my := event.button.y;
-            end;
-          SDL_KEYDOWN:
-            begin
-              case event.key.keysym.sym of
-                SDLK_RETURN, SDLK_ESCAPE:
-                  done := True;
-                SDLK_LEFT:
-                  if caretPos > 1 then
-                    Dec(caretPos);
-                SDLK_RIGHT:
-                  if Length(NewName) >= caretPos then
-                    Inc(caretPos);
-                SDLK_BACKSPACE:
-                  if caretPos > 1 then
-                  begin
-                    Delete(NewName, caretPos - 1, 1);
-                    Dec(caretPos);
-                  end;
-                SDLK_DELETE:
-                  if Length(NewName) >= caretPos then
-                    Delete(NewName, caretPos, 1);
-              else
-                if event.key.keysym.unicode > 0 then
-                  lastChar := Chr(event.key.keysym.unicode and $FF)
-                else
-                  lastChar := #0;
-              end;
-            end;
-          SDL_KEYUP:
-            begin
-              if lastChar <> #0 then
-              begin
-                Insert(string(lastChar), NewName, caretPos);
-                lastChar := #0;
-                Inc(caretPos);
-              end;
-            end;
-          SDL_QUITEV:
-            done := True;
-        end;
-      end;
-
-      if NewInd > 0 then
-      begin
-        dispName := Copy(NewName, 1, Length(NewName));
-        Insert('|', dispName, caretPos);
-        SetAll(NewInd, dispName, GetScore(NewInd));
-      end;
-      Inc(tick);
-
-      glClearColor(HighScore_BackColor, HighScore_BackColor, HighScore_BackColor, 1.0);
-      glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT);
-      if backSurf <> nil then
-        GR_Texture_Draw_Stretched(backSurf, r.x, r.y, r.w, r.h, $FFFFFF, 0.0);
-
-      GR_Draw_Set_Color($FFFFFF);
-      GR_Text_Draw((x + w - Length(HighScore_Caption)) div 2, y + 4, HighScore_Caption, -1, -1);
-
-      GR_Draw_Set_Color(HighScore_Color2);
-      GR_Text_Draw((x + w - Length(HighScore_Esc)) div 2, y + h - 20, HighScore_Esc, -1, -1);
-
-      tx := x + 15;
-      ty := y + 45;
-      for i := 1 to 10 do
-      begin
-        if i = NewInd then
-          col := HighScore_Color1
-        else
-          col := HighScore_Color2;
-        GR_Draw_Set_Color(col);
-        GR_Text_Draw(tx, ty, IntToStr(i), -1, -1);
-        GR_Text_Draw(tx + 50, ty, GetName(i), -1, -1);
-        GR_Text_Draw(tx + 250, ty, IntToStr(GetScore(i)), -1, -1);
-        Inc(ty, 30);
-      end;
-
-      Graphics_Flip_SDL;
-    end;
-  finally
-  end;
-
-  SDL_EnableUNICODE(0);
   if NewInd > 0 then
     SetAll(NewInd, NewName, GetScore(NewInd));
 end;
@@ -303,5 +345,11 @@ begin
     end;
   end;
 end;
+
+finalization
+  if ScoreForm <> nil then
+    FreeAndNil(ScoreForm);
+  if reg <> nil then
+    FreeAndNil(reg);
 
 end.

@@ -16,7 +16,7 @@ procedure Others_HandleTimeLine;
 implementation
 
 uses
-  SysUtils, logger,
+  Windows, MMSystem, SysUtils, logger,
   Run_Global, Instance_Class, Room_Class, Object_Lists,
   Event_Main, IO_Main, Graphics_Window, Sprite_Main,
   Timeline_Class, Timeline_Main,
@@ -78,17 +78,6 @@ begin
         end;
       end;
     end;
-  end;
-end;
-
-function Interaction_TranslateKey(key: Integer): Integer;
-begin
-  case key of
-    160, 161: Result := 16; // VK_LSHIFT, VK_RSHIFT -> VK_SHIFT
-    162, 163: Result := 17; // VK_LCONTROL, VK_RCONTROL -> VK_CONTROL
-    164, 165: Result := 18; // VK_LMENU, VK_RMENU -> VK_MENU
-  else
-    Result := key;
   end;
 end;
 
@@ -156,55 +145,51 @@ var
 begin
   nokey := True;
   anykey := False;
-  try
-    for i := 8 to 296 do
+  for i := 8 to 255 do
+  begin
+    if IO_Key_Down(i) or IO_Key_Pressed(i) then
     begin
-      if IO_Key_Down(i) or IO_Key_Pressed(i) then
-      begin
-        nokey := False;
-        anykey := True;
-        Interaction_HandleKey(Interaction_TranslateKey(i));
-      end;
+      nokey := False;
+      anykey := True;
+      Interaction_HandleKey(i);
     end;
-    if nokey then
-      Interaction_HandleKey(0);
-    if anykey then
-      Interaction_HandleKey(1);
-
-    nokey := True;
-    anykey := False;
-    for i := 8 to 296 do
-    begin
-      if IO_Key_Pressed(i) then
-      begin
-        nokey := False;
-        anykey := True;
-        Interaction_HandleKeyPress(Interaction_TranslateKey(i));
-      end;
-    end;
-    if nokey then
-      Interaction_HandleKeyPress(0);
-    if anykey then
-      Interaction_HandleKeyPress(1);
-
-    nokey := True;
-    anykey := False;
-    for i := 8 to 296 do
-    begin
-      if IO_Key_Released(i) then
-      begin
-        nokey := False;
-        anykey := True;
-        Interaction_HandleKeyRelease(Interaction_TranslateKey(i));
-      end;
-    end;
-    if nokey then
-      Interaction_HandleKeyRelease(0);
-    if anykey then
-      Interaction_HandleKeyRelease(1);
-  except
-    Log.LogWarning('Error', 'HandleKeyboard');
   end;
+  if nokey then
+    Interaction_HandleKey(0);
+  if anykey then
+    Interaction_HandleKey(1);
+
+  nokey := True;
+  anykey := False;
+  for i := 8 to 255 do
+  begin
+    if IO_Key_Pressed(i) then
+    begin
+      nokey := False;
+      anykey := True;
+      Interaction_HandleKeyPress(i);
+    end;
+  end;
+  if nokey then
+    Interaction_HandleKeyPress(0);
+  if anykey then
+    Interaction_HandleKeyPress(1);
+
+  nokey := True;
+  anykey := False;
+  for i := 8 to 255 do
+  begin
+    if IO_Key_Released(i) then
+    begin
+      nokey := False;
+      anykey := True;
+      Interaction_HandleKeyRelease(i);
+    end;
+  end;
+  if nokey then
+    Interaction_HandleKeyRelease(0);
+  if anykey then
+    Interaction_HandleKeyRelease(1);
 end;
 
 procedure Interaction_HandleMouseGlobal(ev: Integer);
@@ -331,9 +316,66 @@ begin
     Interaction_HandleMouseGlobal(61);
 end;
 
-procedure Interaction_HandleJoystick;
+procedure Interaction_HandleJoy(ev: Integer);
+var
+  i, j, obj: Integer;
+  inst: CInstance;
 begin
-  // Joystick event handling is not implemented in YoYo70 Mac binary.
+  if (ev < 0) or (ev >= Length(Obj_Numb_Event[6])) then
+    Exit;
+  for i := 0 to Obj_Numb_Event[6][ev] - 1 do
+  begin
+    obj := Obj_Has_Event[6][ev][i];
+    for j := 0 to Run_Room.Obj_Number(obj) - 1 do
+    begin
+      inst := Run_Room.Obj_Instance(obj, j);
+      if not inst.i_marked then
+        Perform_Event(inst, inst, 6, ev);
+    end;
+  end;
+end;
+
+procedure Interaction_HandleJoystick;
+var
+  ji: TJoyInfoEx;
+begin
+  FillChar(ji, SizeOf(ji), 0);
+  ji.dwSize := SizeOf(ji);
+  ji.dwFlags := JOY_RETURNALL;
+  if joyGetPosEx(JOYSTICKID1, @ji) = JOYERR_NOERROR then
+  begin
+    if ji.wXpos < $4E20 then Interaction_HandleJoy(16);
+    if ji.wXpos > $ABE0 then Interaction_HandleJoy(17);
+    if ji.wYpos < $4E20 then Interaction_HandleJoy(18);
+    if ji.wYpos > $ABE0 then Interaction_HandleJoy(19);
+    if (ji.wButtons and 1) <> 0 then Interaction_HandleJoy(21);
+    if (ji.wButtons and 2) <> 0 then Interaction_HandleJoy(22);
+    if (ji.wButtons and 4) <> 0 then Interaction_HandleJoy(23);
+    if (ji.wButtons and 8) <> 0 then Interaction_HandleJoy(24);
+    if (ji.wButtons and $10) <> 0 then Interaction_HandleJoy(25);
+    if (ji.wButtons and $20) <> 0 then Interaction_HandleJoy(26);
+    if (ji.wButtons and $40) <> 0 then Interaction_HandleJoy(27);
+    if (ji.wButtons and $80) <> 0 then Interaction_HandleJoy(28);
+  end;
+
+  FillChar(ji, SizeOf(ji), 0);
+  ji.dwSize := SizeOf(ji);
+  ji.dwFlags := JOY_RETURNALL;
+  if joyGetPosEx(JOYSTICKID2, @ji) = JOYERR_NOERROR then
+  begin
+    if ji.wXpos < $4E20 then Interaction_HandleJoy(31);
+    if ji.wXpos > $ABE0 then Interaction_HandleJoy(32);
+    if ji.wYpos < $4E20 then Interaction_HandleJoy(33);
+    if ji.wYpos > $ABE0 then Interaction_HandleJoy(34);
+    if (ji.wButtons and 1) <> 0 then Interaction_HandleJoy(36);
+    if (ji.wButtons and 2) <> 0 then Interaction_HandleJoy(37);
+    if (ji.wButtons and 4) <> 0 then Interaction_HandleJoy(38);
+    if (ji.wButtons and 8) <> 0 then Interaction_HandleJoy(39);
+    if (ji.wButtons and $10) <> 0 then Interaction_HandleJoy(40);
+    if (ji.wButtons and $20) <> 0 then Interaction_HandleJoy(41);
+    if (ji.wButtons and $40) <> 0 then Interaction_HandleJoy(42);
+    if (ji.wButtons and $80) <> 0 then Interaction_HandleJoy(43);
+  end;
 end;
 
 procedure Others_HandleAlarm;

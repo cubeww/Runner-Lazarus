@@ -4,21 +4,28 @@ program YoYo70;
 {$pointermath on}
 
 uses
-  {$IFDEF UNIX}{$IFDEF UseCThreads}
-  cthreads,
-  {$ENDIF}{$ENDIF}
+  Windows,
   Interfaces,
   Forms,
+  Controls,
+  ExtCtrls,
+  Graphics,
   SysUtils,
   Classes,
   Dialogs,
   Printer4Lazarus,
-  sdl,
   logger,
-  // Core units in original INITFINAL initialization order
+  // DirectX 8 COM headers
+  DirectDraw,
+  Direct3D8,
+  DirectSound,
+  DirectPlay,
+  // Core units in original initialization order
   Support_File,
   Option_Main,
-  SDLAudioMixer,
+  Sound_DirectSound,
+  Graphics_Sync,
+  Graphics_Support,
   Graphics_Surface,
   Graphics_Draw,
   Particle_Main,
@@ -27,8 +34,7 @@ uses
   Graphics_Display,
   Graphics_Window,
   Graphics_Texture,
-  Graphics_OpenGL,
-  Graphics_SDL,
+  Graphics_Direct3D,
   Graphics_3D,
   Graphics_3D_Model,
   Graphics_Text,
@@ -68,10 +74,11 @@ uses
   Debug_Main,
   Run_Score,
   Support_Message,
+  Support_Menu,
   Support_MPlay,
   Motion_Grid,
   Motion_Potential,
-  // GML built-in function registration units (alphabetical, matching INITFINAL)
+  // GML built-in function registration units
   Function_3D,
   Function_Action,
   Function_Data_Structures,
@@ -91,51 +98,169 @@ uses
 {$R *.res}
 {$ENDIF}
 
-var
-  i: Integer;
-  s: string;
+type
+  TDwmEnableMMCSSProc = function(fEnableMMCSS: BOOL): HRESULT; stdcall;
 
-procedure Load_ShowLogo;
-var
-  fname: string;
-  surf: PSDL_Surface;
-begin
-  fname := File_GetEmbeddedResource('CreatedWithGM.bmp');
-  surf := SDL_LoadBMP(PChar(fname));
-  if surf <> nil then
-  begin
-    GR_Texture_Draw_Simple(surf, 0.0, 0.0);
-    Graphics_Flip_SDL;
-    SDL_Delay(2000);
-    SDL_FreeSurface(surf);
+  TLogoForm = class(TForm)
+  public
+    ImgLoad: TImage;
+    ImgBack: TImage;
+    ImgFront: TImage;
+    constructor CreateLogo;
   end;
+
+  TStartupHelper = class
+  public
+    StartTimer: TTimer;
+    EndTimer: TTimer;
+    procedure OnStartTimer(Sender: TObject);
+    procedure OnEndTimer(Sender: TObject);
+  end;
+
+var
+  LogoForm: TLogoForm = nil;
+  DwmModule: HMODULE = 0;
+  StartupHelper: TStartupHelper = nil;
+
+{ TLogoForm }
+
+constructor TLogoForm.CreateLogo;
+begin
+  inherited CreateNew(nil, 0);
+  BorderStyle := bsNone;
+  FormStyle := fsStayOnTop;
+  Position := poScreenCenter;
+  ClientWidth := 320;
+  ClientHeight := 240;
+
+  ImgLoad := TImage.Create(Self);
+  ImgLoad.Parent := Self;
+  ImgLoad.Left := 0;
+  ImgLoad.Top := 0;
+  ImgLoad.AutoSize := True;
+
+  ImgBack := TImage.Create(Self);
+  ImgBack.Parent := Self;
+  ImgBack.Left := 10;
+  ImgBack.Top := 208;
+  ImgBack.Height := 16;
+  ImgBack.Width := 300;
+  ImgBack.Stretch := True;
+
+  ImgFront := TImage.Create(Self);
+  ImgFront.Parent := Self;
+  ImgFront.Left := 10;
+  ImgFront.Top := 208;
+  ImgFront.Height := 16;
+  ImgFront.Width := 0;
+  ImgFront.Stretch := True;
 end;
 
 procedure Load_DisplayProgress(perc: Integer; str: string);
-var
-  x, y, w, h: Integer;
 begin
-  Log.LogStatus(str, 'YoYo70.lpr.Load_DisplayProgress');
-  x := 0;
-  y := 0;
-  w := 0;
-  h := 0;
-  if G_ImgLoad <> nil then
+  Log.LogStatus(str, 'Load_DisplayProgress');
+  if LogoForm <> nil then
   begin
-    x := (G_Screen^.w - G_ImgLoad^.w) div 2;
-    y := (G_Screen^.h - G_ImgLoad^.h) div 2;
-    w := G_ImgLoad^.w - 20;
-    h := G_ImgLoad^.h;
-    GR_Texture_Draw_Simple(G_ImgLoad, x, y);
+    if LogoForm.ImgBack.Width > 0 then
+      LogoForm.ImgFront.Width := Round((perc / 100.0) * LogoForm.ImgBack.Width);
+    LogoForm.Caption := str;
+    LogoForm.Update;
+    Run_ProcessMessages;
   end;
+end;
+
+procedure Load_ShowForm(isDebug: Boolean);
+var
+  w, h: Integer;
+  exStyle: LONG;
+  transpCol: TColor;
+  useTransp: Boolean;
+begin
+  if (Option_LoadImage = nil) and (not Option_ShowProgress) then
+    Exit;
+
+  if LogoForm = nil then
+    LogoForm := TLogoForm.CreateLogo;
+
+  useTransp := False;
+  transpCol := 0;
+  if Option_LoadImage <> nil then
+  begin
+    LogoForm.ImgLoad.Picture.Bitmap.Assign(Option_LoadImage);
+    w := Option_LoadImage.Width;
+    h := Option_LoadImage.Height;
+    if Option_LoadTransparent and (w > 0) and (h > 0) then
+    begin
+      useTransp := True;
+      transpCol := LogoForm.ImgLoad.Picture.Bitmap.Canvas.Pixels[0, h - 1];
+    end;
+    FreeAndNil(Option_LoadImage);
+  end
+  else
+  begin
+    w := 320;
+    h := 80;
+  end;
+
+  if Option_LoadAlpha < 255 then
+  begin
+    LogoForm.AlphaBlend := True;
+    LogoForm.AlphaBlendValue := Byte(Option_LoadAlpha);
+  end;
+
+  if useTransp then
+  begin
+    LogoForm.HandleNeeded;
+    exStyle := GetWindowLong(LogoForm.Handle, GWL_EXSTYLE);
+    SetWindowLong(LogoForm.Handle, GWL_EXSTYLE, exStyle or WS_EX_LAYERED);
+    SetLayeredWindowAttributes(LogoForm.Handle, ColorToRGB(transpCol), Byte(Option_LoadAlpha), LWA_COLORKEY or LWA_ALPHA);
+  end;
+
   if Option_ShowProgress then
   begin
-    if G_ImgBack <> nil then
-      GR_Texture_Draw_Stretched(G_ImgBack, x + 8, y + h - 32, w, G_ImgBack^.h, $FFFFFF, 0.0);
-    if G_ImgFront <> nil then
-      GR_Texture_Draw_Stretched(G_ImgFront, x + 8, y + h - 32, (Int64(perc) * w) div 100, G_ImgFront^.h, $FFFFFF, 0.0);
+    if Option_BackImage <> nil then
+      LogoForm.ImgBack.Picture.Bitmap.Assign(Option_BackImage);
+    if Option_FrontImage <> nil then
+      LogoForm.ImgFront.Picture.Bitmap.Assign(Option_FrontImage);
   end;
-  Graphics_Flip_SDL;
+  FreeAndNil(Option_BackImage);
+  FreeAndNil(Option_FrontImage);
+
+  LogoForm.ImgBack.Visible := Option_ShowProgress;
+  LogoForm.ImgFront.Visible := Option_ShowProgress;
+  LogoForm.ImgFront.Stretch := Option_ScaleProgress;
+
+  if w < 100 then w := 320;
+  if h < 48 then h := 80;
+  LogoForm.ClientWidth := w;
+  LogoForm.ClientHeight := h;
+  LogoForm.Left := (Screen.Width - LogoForm.Width) div 2;
+  LogoForm.Top := (Screen.Height - LogoForm.Height) div 2;
+
+  LogoForm.ImgBack.Left := 10;
+  LogoForm.ImgBack.Top := LogoForm.ClientHeight - 32;
+  LogoForm.ImgBack.Width := LogoForm.ClientWidth - 20;
+  LogoForm.ImgFront.Left := 10;
+  LogoForm.ImgFront.Top := LogoForm.ClientHeight - 32;
+  LogoForm.ImgFront.Width := 0;
+
+  if isDebug then
+    LogoForm.FormStyle := fsNormal;
+
+  Load_DisplayProgress(0, 'Loading');
+  LogoForm.Show;
+  LogoForm.Update;
+  Run_ProcessMessages;
+end;
+
+procedure Load_CloseForm;
+begin
+  if LogoForm <> nil then
+  begin
+    LogoForm.Close;
+    LogoForm.Hide;
+    FreeAndNil(LogoForm);
+  end;
 end;
 
 function LoadActualGame(str: CStream): Boolean;
@@ -159,112 +284,112 @@ begin
     Load_DisplayProgress(0, 'Loading extension packages');
     if not Extension_Load(se) then
     begin
-      Log.LogError('Error: Error in extension package data.', 'LoadActualGame');
+      ShowMessage('Error: Error in extension package data.');
       Exit;
     end;
 
     Load_DisplayProgress(5, 'Loading triggers');
     if not Trigger_Load(se) then
     begin
-      Log.LogError('Error: Error in trigger data.', 'LoadActualGame');
+      ShowMessage('Error: Error in trigger data.');
       Exit;
     end;
 
     Load_DisplayProgress(6, 'Loading constants');
     if not Constant_Load(se) then
     begin
-      Log.LogError('Error: Error in constant data.', 'LoadActualGame');
+      ShowMessage('Error: Error in constant data.');
       Exit;
     end;
 
     Load_DisplayProgress(7, 'Loading sounds');
     if not Sound_Load(se) then
     begin
-      Log.LogError('Error: Error in sound data.', 'LoadActualGame');
+      ShowMessage('Error: Error in sound data.');
       Exit;
     end;
 
     Load_DisplayProgress(10, 'Loading sprites');
     if not Sprite_Load(se) then
     begin
-      Log.LogError('Error: Error in sprite data.', 'LoadActualGame');
+      ShowMessage('Error: Error in sprite data.');
       Exit;
     end;
 
     Load_DisplayProgress(23, 'Loading backgrounds');
     if not Background_Load(se) then
     begin
-      Log.LogError('Error: Error in background data.', 'LoadActualGame');
+      ShowMessage('Error: Error in background data.');
       Exit;
     end;
 
     Load_DisplayProgress(30, 'Loading paths');
     if not Path_Load(se) then
     begin
-      Log.LogError('Error: Error in path data.', 'LoadActualGame');
+      ShowMessage('Error: Error in path data.');
       Exit;
     end;
 
     Load_DisplayProgress(32, 'Loading scripts');
     if not Script_Load(se) then
     begin
-      Log.LogError('Error: Error in script data.', 'LoadActualGame');
+      ShowMessage('Error: Error in script data.');
       Exit;
     end;
 
     Load_DisplayProgress(34, 'Loading fonts');
     if not Font_Load(se) then
     begin
-      Log.LogError('Error: Error in font data.', 'LoadActualGame');
+      ShowMessage('Error: Error in font data.');
       Exit;
     end;
 
     Load_DisplayProgress(36, 'Loading time lines');
     if not TimeLine_Load(se) then
     begin
-      Log.LogError('Error: Error in time line data.', 'LoadActualGame');
+      ShowMessage('Error: Error in time line data.');
       Exit;
     end;
 
     Load_DisplayProgress(38, 'Loading objects');
     if not Object_Load(se) then
     begin
-      Log.LogError('Error: Error in object data.', 'LoadActualGame');
+      ShowMessage('Error: Error in object data.');
       Exit;
     end;
 
     Load_DisplayProgress(40, 'Loading rooms');
     if not Room_Load(se) then
     begin
-      Log.LogError('Error: Error in room data.', 'LoadActualGame');
+      ShowMessage('Error: Error in room data.');
       Exit;
     end;
 
     Load_DisplayProgress(43, 'Loading included files');
     if not DataFile_Load(se) then
     begin
-      Log.LogError('Error: Error in included file data.', 'LoadActualGame');
+      ShowMessage('Error: Error in included file data.');
       Exit;
     end;
 
     Load_DisplayProgress(45, 'Loading help');
     if not Help_Load(se) then
     begin
-      Log.LogError('Error: Error in help data.', 'LoadActualGame');
+      ShowMessage('Error: Error in help data.');
       Exit;
     end;
 
     Load_DisplayProgress(47, 'Loading library init code');
     if not Library_Load_InitCode(se) then
     begin
-      Log.LogError('Error: Error in library init code.', 'LoadActualGame');
+      ShowMessage('Error: Error in library init code.');
       Exit;
     end;
 
     Load_DisplayProgress(49, 'Loading room order');
     if not Room_LoadOrder(se) then
     begin
-      Log.LogError('Error: Error in room order data.', 'LoadActualGame');
+      ShowMessage('Error: Error in room order data.');
       Exit;
     end;
 
@@ -274,40 +399,17 @@ begin
   end;
 end;
 
-procedure Load_ShowForm(show: Boolean);
-begin
-  if Option_LoadImage <> nil then
-    G_ImgLoad := Graphics_CreateSDLSurfaceFromBitmap(Option_LoadImage);
-  if Option_LoadImage <> nil then
-    FreeAndNil(Option_LoadImage);
-
-  if Option_ShowProgress then
-  begin
-    if Option_BackImage <> nil then
-      G_ImgBack := Graphics_CreateSDLSurfaceFromBitmap(Option_BackImage);
-    if Option_FrontImage <> nil then
-      G_ImgFront := Graphics_CreateSDLSurfaceFromBitmap(Option_FrontImage);
-  end;
-
-  if Option_BackImage <> nil then
-    Option_BackImage.Free;
-  if Option_FrontImage <> nil then
-    Option_FrontImage.Free;
-
-  Load_DisplayProgress(0, 'Loading');
-end;
-
 function LoadGameData(str: CStream): Boolean;
 var
   ver: Integer;
-  dummyStr: string;
+  dllName, dllPath: string;
   memstr: CStream;
 begin
   Result := False;
   ver := str.ReadInteger;
   if (ver <> 810) and (ver <> 800) then
   begin
-    Log.LogError('Error: Wrong version number (' + IntToStr(ver) + ').', 'YoYo70.lpr.LoadGameData');
+    Log.LogError('Error: Wrong version number (' + IntToStr(ver) + ').', 'LoadGameData');
     Exit;
   end;
 
@@ -324,27 +426,32 @@ begin
 
   if not Option_Load(str) then
   begin
-    Log.LogError('Error: Error in options data.', 'YoYo70.lpr.LoadGameData');
+    Log.LogError('Error: Error in options data.', 'LoadGameData');
     Exit;
   end;
 
-  Log.LogStatus('Reading data', 'YoYo70.lpr.LoadGameData');
-  dummyStr := str.ReadString;
-  if dummyStr <> '' then
-    Log.LogStatus('Skipping embedded DLL: ' + dummyStr, 'YoYo70.lpr.LoadGameData');
+  Load_DisplayProgress(1, 'Reading data');
+  Load_ShowForm(DebugMode);
+
+  // Extract embedded D3DX8 helper DLL into temp directory and load it (with pure-Pascal fallback)
+  dllName := str.ReadString;
   memstr := str.ReadStreamC;
-  memstr.Free;
-
-  if not Graphics_Init_SDL then
-  begin
-    Log.LogError('Error: Failed to initialize SDL.' + string(SDL_GetError), 'YoYo70.lpr.LoadGameData');
-    Exit;
+  try
+    if (dllName <> '') and (memstr.Size > 0) then
+    begin
+      dllPath := File_TempDir + '\' + dllName;
+      try
+        memstr.SaveToFile(dllPath);
+        LoadD3DX8DLL(dllPath);
+      except
+        // Fall back gracefully to pure-Pascal D3DX math/texture routines
+      end;
+    end;
+  finally
+    memstr.Free;
   end;
 
-  Load_ShowForm(False);
-  Log.LogStatus('about to LoadActualGame', 'YoYo70.lpr.LoadGameData');
   Result := LoadActualGame(str);
-  Log.LogStatus('Finished', 'YoYo70.lpr.LoadGameData');
 end;
 
 function LocateAndDecryptGM81(str: CStream): Boolean;
@@ -359,8 +466,7 @@ begin
     Exit;
   p := PByte(str.Memory);
 
-  // Scan for GM 8.1 encrypted WAD header (0xF7140067)
-  // Official GM 8.1 runner scans from offset 3800004; fall back to 0 for smaller runners / raw archives
+  // Official GM 8.1 runner scans from offset 3800004; fall back to 0 for smaller stubs / raw archives
   if sz > 3800024 then
     startScan := 3800004
   else
@@ -382,13 +488,11 @@ begin
         Result := True;
         Exit;
       end;
-      // Restore if false positive match
       PLongWord(p + pos + 16)^ := PLongWord(p + pos + 16)^ xor xorKey;
     end;
     Inc(pos);
   end;
 
-  // Fallback scan before 3800004 if runner stub was smaller
   if startScan > 0 then
   begin
     pos := 0;
@@ -435,11 +539,12 @@ begin
   Result := False;
   if not FileExists(fname) then
   begin
-    Log.LogError('Unable to load Game File : ' + fname, 'LoadGame');
+    Log.LogError('Unable to load Game File: ' + fname, 'LoadGame');
     Exit;
   end;
 
-  Log.LogStatus('Loading Game File : ' + fname, 'LoadGame');
+  Application.Title := ChangeFileExt(ExtractFileName(fname), '');
+  Log.LogStatus('Loading Game File: ' + fname, 'LoadGame');
   str := CStream.Create;
   try
     try
@@ -460,17 +565,48 @@ begin
   end;
 end;
 
+procedure SetPriority;
+var
+  hThread: THandle;
+begin
+  hThread := GetCurrentThread;
+  if Option_Priority = 1 then
+    SetThreadPriority(hThread, THREAD_PRIORITY_ABOVE_NORMAL)
+  else if Option_Priority = 2 then
+  begin
+    SetPriorityClass(GetCurrentProcess, HIGH_PRIORITY_CLASS);
+    SetThreadPriority(hThread, THREAD_PRIORITY_HIGHEST);
+  end;
+end;
+
+procedure EnableDwmMMCSS;
+var
+  proc: TDwmEnableMMCSSProc;
+begin
+  if DwmModule = 0 then
+    DwmModule := LoadLibraryW('dwmapi.dll');
+  if DwmModule >= 32 then
+  begin
+    @proc := GetProcAddress(DwmModule, 'DwmEnableMMCSS');
+    if Assigned(proc) then
+      proc(True);
+  end;
+end;
+
 function InitGraphics: Boolean;
 var
   coldepth, w, h, freq: Integer;
+  doChange: Boolean;
 begin
+  EnableDwmMMCSS;
   Result := False;
   coldepth := -1;
   w := -1;
   h := -1;
   freq := -1;
+  doChange := Option_ChangeResolution;
 
-  if Option_ChangeResolution then
+  if doChange then
   begin
     if Option_ColorDepth = 1 then coldepth := 16;
     if Option_ColorDepth = 2 then coldepth := 32;
@@ -489,117 +625,159 @@ begin
     if Option_Frequency = 5 then freq := 120;
   end;
 
-  if Option_ChangeResolution then
+  if (coldepth = -1) and (GR_Display_Get_ColorDepth <> 16) and (GR_Display_Get_ColorDepth <> 32) then
+  begin
+    if MessageDlg('This game requires 16-bit or 32-bit color mode. Switch to 16-bit color mode?',
+                  mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
+      Exit;
+    coldepth := 16;
+    doChange := True;
+  end;
+
+  if doChange then
     GR_Display_Set_All(w, h, freq, coldepth);
 
-  GR_Window_Init(nil);
+  GR_Window_Init(RunnerForm);
+  GR_Window_Set_Region_Size(8, 8, True);
+  GR_Window_Set_Region_Scale(Option_Scale / 100.0, True);
+  GR_Window_Set_Sizeable(Option_Sizeable);
+  GR_Window_Set_StayOnTop(Option_StayOnTop);
+  GR_Window_Set_Color(Option_WindowColor);
   GR_Window_Set_ShowBorder(not Option_NoBorder);
   GR_Window_Set_ShowIcons(not Option_NoButtons);
   GR_Window_Set_FullScreen(Option_FullScreen);
 
-  if GR_D3D_Init(GR_Window_Get_Handle, 640, 480, Option_Sync <> 0) then
+  Log.LogStatus('Init_Graphics :: GR_D3D_Init', 'InitGraphics');
+  if GR_D3D_Init(HWND(GR_Window_Get_Handle), 640, 480, Option_Sync) then
   begin
     GR_D3D_Set_Texture_Interpolation(Option_Interpolate);
+    Log.LogStatus('Init_Graphics :: Background_InitTextures', 'InitGraphics');
     Background_InitTextures;
+    Log.LogStatus('Init_Graphics :: Sprite_InitTextures', 'InitGraphics');
     Sprite_InitTextures;
+    Log.LogStatus('Init_Graphics :: Font_InitTextures', 'InitGraphics');
     Font_InitTextures;
+    Log.LogStatus('Init_Graphics :: GR_D3D_Start_Frame', 'InitGraphics');
     GR_D3D_Start_Frame;
     Result := True;
+    Log.LogStatus('Init_Graphics :: Finished', 'InitGraphics');
   end;
 end;
 
 function PrepareGame: Boolean;
 begin
   Result := False;
+  SetPriority;
+
   Load_DisplayProgress(50, 'Extracting included files');
   if not DataFile_Prepare then
   begin
-    Log.LogError('Failed to extract the included files.', 'PrepareGame');
+    ShowMessage('Failed to extract the included files.');
     Exit;
   end;
 
-  Load_DisplayProgress(54, 'Preparing extension pacakges');
+  Load_DisplayProgress(55, 'Preparing extension packages');
   if not Extension_Prepare then
   begin
-    Log.LogError('Failed to prepare extension packages.', 'PrepareGame');
+    ShowMessage('Failed to prepare extension packages.');
     Exit;
   end;
 
   Load_DisplayProgress(60, 'Preparing constants');
   if not Code_Constant_Prepare then
   begin
-    Log.LogError('Failed to define the constants.', 'PrepareGame');
+    ShowMessage('Failed to define the constants.');
     Exit;
   end;
 
   Load_DisplayProgress(61, 'Preparing triggers');
   if not Trigger_Prepare then
   begin
-    Log.LogError('Failed to compile the triggers.', 'PrepareGame');
+    ShowMessage('Failed to compile the triggers.');
     Exit;
   end;
 
   Load_DisplayProgress(62, 'Compiling scripts');
   if not Script_Prepare then
   begin
-    Log.LogError('Failed to compile the scripts.', 'PrepareGame');
+    ShowMessage('Failed to compile the scripts.');
     Exit;
   end;
 
   Load_DisplayProgress(70, 'Compiling time line actions');
   if not TimeLine_Prepare then
   begin
-    Log.LogError('Failed to compile the actions in the time lines.', 'PrepareGame');
+    ShowMessage('Failed to compile the actions in the time lines.');
     Exit;
   end;
 
   Load_DisplayProgress(72, 'Compiling object actions');
   if not Object_Prepare then
   begin
-    Log.LogError('Failed to compile the actions in the objects.', 'PrepareGame');
+    ShowMessage('Failed to compile the actions in the objects.');
     Exit;
   end;
 
   Load_DisplayProgress(80, 'Preparing sounds');
-  YYSound_Init;
+  DS_Init(RunnerForm.Handle, Sound_Number);
   if not Sound_Prepare then
   begin
-    Log.LogError('Failed to prepare the sounds.', 'PrepareGame');
+    ShowMessage('Failed to prepare the sounds.');
     Exit;
   end;
 
   Load_DisplayProgress(90, 'Preparing graphics');
   if not InitGraphics then
   begin
-    Log.LogError('Failed to prepare the graphics.', 'PrepareGame');
+    DS_Close;
     Exit;
   end;
 
-  Load_DisplayProgress(95, 'Initialise Input');
-  IO_Init;
-
+  IO_Init(RunnerForm);
   Load_DisplayProgress(100, 'Ready');
-  Load_DisplayProgress(100, 'Finished done... clear screen');
-  GR_Draw_Clear(0);
-  Graphics_Flip_SDL;
+  Load_CloseForm;
   Result := True;
-  Load_DisplayProgress(100, 'Finished done... Graphics_Flip_SDL');
 end;
 
-procedure EndGame;
+procedure CleanupGame;
 begin
+  UnloadD3DX8DLL;
+  GR_D3D_Finish;
+  DS_Close;
   DataFile_Remove;
-  YYSound_Quit;
-  SDL_Quit;
+  GR_Display_Reset;
+  if DwmModule <> 0 then
+  begin
+    FreeLibrary(DwmModule);
+    DwmModule := 0;
+  end;
+end;
+
+function CheckSelfContainsGame: Boolean;
+var
+  str: CStream;
+begin
+  Result := False;
+  str := CStream.Create;
+  try
+    try
+      CStream.InitFastCRC;
+      str.LoadFromFile(Application.ExeName);
+      Result := LocateAndDecryptGM81(str);
+    except
+      Result := False;
+    end;
+  finally
+    str.Free;
+  end;
 end;
 
 function DoTheWork: Boolean;
 var
-  sr: TSearchRec;
   dlg: TOpenDialog;
-  fname: string;
-  forceDebug: Boolean;
-  skipNext: Boolean;
+  fname, s: string;
+  forceDebug, skipNext: Boolean;
+  i: Integer;
 begin
   Result := False;
   forceDebug := False;
@@ -617,93 +795,139 @@ begin
       if (Length(s) > 0) and (s[1] = '-') then
       begin
         if s = '-YYDir' then
-          skipNext := True;
+          skipNext := True
+        else if s = '-YYDebug' then
+          forceDebug := True;
       end
       else if (fname = '') and FileExists(s) then
-      begin
         fname := s;
-      end;
     end;
+
+    // If no external game file was passed, check if this executable itself embeds a GM 8.1 WAD
+    if (fname = '') and CheckSelfContainsGame then
+      fname := Application.ExeName;
 
     if fname = '' then
     begin
-      if FindFirst(ExtractFilePath(File_GetEmbeddedResource('0.bmp')) + '*.g70', faAnyFile, sr) = 0 then
-      begin
-        fname := File_GetEmbeddedResource(sr.Name);
-        FindClose(sr);
-      end
-      else
-      begin
-        dlg := TOpenDialog.Create(nil);
-        dlg.Filter := 'Game Maker 8.1 Game Files|*.exe;*.g81;*.g80';
+      dlg := TOpenDialog.Create(nil);
+      try
+        dlg.Filter := 'Game Maker 8.1 Game Files|*.exe;*.g81;*.g80|All Files|*.*';
         if not dlg.Execute then
         begin
           Log.LogError('Error: Game File does not exist.', 'DoTheWork');
           Exit;
         end;
         fname := dlg.FileName;
-        if ExtractFileExt(fname) = '.app' then
-        begin
-          if FindFirst(fname + '/Contents/Resources/' + '*.g70', faAnyFile, sr) = 0 then
-          begin
-            SetCurrentDir(ExtractFilePath(fname));
-            fname := fname + '/Contents/Resources/' + sr.Name;
-            FindClose(sr);
-          end;
-        end;
+      finally
+        dlg.Free;
       end;
     end;
 
-    SetCurrentDir(ExtractFilePath(ParamStr(0)));
+    SetCurrentDir(ExtractFilePath(fname));
     for i := 1 to ParamCount do
     begin
       s := ParamStr(i);
-      if (Length(s) > 0) and (s[1] = '-') then
-      begin
-        if s = '-YYDir' then
-          SetCurrentDir(ParamStr(i + 1));
-        if s = '-YYDebug' then
-          forceDebug := True;
-      end;
+      if (s = '-YYDir') and (i < ParamCount) then
+        SetCurrentDir(ParamStr(i + 1))
+      else if s = '-YYDebug' then
+        forceDebug := True;
     end;
 
     try
       if not LoadGame(fname) then
+      begin
+        Load_CloseForm;
         Exit;
+      end;
     except
-      Log.LogError('Failed to load the game data. File seems corrupted.', 'DoTheWork');
+      Load_CloseForm;
+      ShowMessage('Failed to load the game data. File seems corrupted.');
       Exit;
     end;
 
     if not PrepareGame then
+    begin
+      Load_CloseForm;
       Exit;
+    end;
 
     if forceDebug or DebugMode then
-      DebugForm.Show
+    begin
+      DebugMode := True;
+      DebugForm.Show;
+    end
     else
       FreeAndNil(DebugForm);
 
-    Log.LogStatus('About to call Run_Start', 'DoTheWork');
     Run_Start;
-    Log.LogStatus('About to call EndGame', 'DoTheWork');
-    EndGame;
+    Result := True;
   except
     on E: Exception do
     begin
-      Log.LogError('Unexpected error occured when running the game. Error : ' + E.Message, 'DoTheWork');
+      Load_CloseForm;
+      Log.LogError('Unexpected error occurred when running the game. Error: ' + E.Message, 'DoTheWork');
       Exit;
     end;
   end;
-  Result := True;
+end;
+
+{ TStartupHelper }
+
+procedure TStartupHelper.OnStartTimer(Sender: TObject);
+begin
+  StartTimer.Enabled := False;
+  RunnerForm.Visible := False;
+  if DoTheWork then
+  begin
+    if DebugMode and Run_Running then
+    begin
+      EndTimer.Enabled := True;
+      Exit;
+    end;
+    CleanupGame;
+    RunnerForm.Hide;
+  end;
+  Application.Terminate;
+end;
+
+procedure TStartupHelper.OnEndTimer(Sender: TObject);
+begin
+  if not Run_Running then
+  begin
+    EndTimer.Enabled := False;
+    CleanupGame;
+    RunnerForm.Hide;
+    Application.Terminate;
+  end;
 end;
 
 begin
   try
-    YYSound_SetConfigDir;
     Application.Initialize;
+    Application.ShowMainForm := False;
+    Application.CreateForm(TRunnerForm, RunnerForm);
+    RunnerForm.Caption := 'Game Maker';
+    RunnerForm.Width := 640;
+    RunnerForm.Height := 480;
+    RunnerForm.Position := poScreenCenter;
+    RunnerForm.Color := clBlack;
+
     Application.CreateForm(TErrorForm, ErrorForm);
     Application.CreateForm(TDebugForm, DebugForm);
-    DoTheWork;
+
+    StartupHelper := TStartupHelper.Create;
+    StartupHelper.StartTimer := TTimer.Create(RunnerForm);
+    StartupHelper.StartTimer.Interval := 10;
+    StartupHelper.StartTimer.OnTimer := StartupHelper.OnStartTimer;
+    StartupHelper.StartTimer.Enabled := True;
+
+    StartupHelper.EndTimer := TTimer.Create(RunnerForm);
+    StartupHelper.EndTimer.Interval := 100;
+    StartupHelper.EndTimer.OnTimer := StartupHelper.OnEndTimer;
+    StartupHelper.EndTimer.Enabled := False;
+
+    Application.Run;
+    FreeAndNil(StartupHelper);
   except
     on E: Exception do
       Log.LogError(E.ClassName + ': ' + E.Message, 'Main');

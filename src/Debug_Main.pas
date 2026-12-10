@@ -566,7 +566,7 @@ end;
 procedure TDebugForm.Action_RunExecute(Sender: TObject);
 begin
   if Run_Running and Run_Paused then
-    Run_Paused := False;
+    Run_Start;
 end;
 
 procedure TDebugForm.Action_PauseExecute(Sender: TObject);

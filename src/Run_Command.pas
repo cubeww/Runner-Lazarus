@@ -54,7 +54,7 @@ uses
   Run_Global, Room_Class, Room_Main, Room_Draw,
   Object_Main, Sprite_Class, Sprite_Main,
   Event_Main, Code_Error, Support_Stream, Variable_Main,
-  Graphics_OpenGL, Graphics_Bitmap32;
+  Graphics_Direct3D, Graphics_Bitmap32;
 
 function Command_CollisionPoint(inst: CInstance; x, y: Real; obj: Integer; prec, notme: Boolean): CInstance;
 var

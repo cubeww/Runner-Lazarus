@@ -5,73 +5,28 @@ unit Graphics_3D;
 interface
 
 uses
-  Math, Graphics;
+  Math, Graphics, Direct3D8;
 
 const
   MAX_VERTICES = 32000;
   MAX_MATRIX_STACK = 1000;
+  D3DFVF_3DVERTEX = D3DFVF_XYZ or D3DFVF_NORMAL or D3DFVF_DIFFUSE or D3DFVF_TEX1; { 338 }
 
 type
-  TVector = record
-    x, y, z, w: Single;
-  end;
-  PVector = ^TVector;
-
-  TMatrix = array[0..3, 0..3] of Single;
-  PMatrix = ^TMatrix;
-
-  TGLMatrix = array[0..15] of Single;
-  PGLMatrix = ^TGLMatrix;
-
   D3DVertex = packed record
     x, y, z: Single;
     nx, ny, nz: Single;
-    col: LongWord;
+    col: TD3DColor;
     tu, tv: Single;
   end;
+  PD3DVertex = ^D3DVertex;
 
-const
-  NullVector: TVector = (x: 0.0; y: 0.0; z: 0.0; w: 0.0);
-  IdentityMatrix: TMatrix = (
-    (1.0, 0.0, 0.0, 0.0),
-    (0.0, 1.0, 0.0, 0.0),
-    (0.0, 0.0, 1.0, 0.0),
-    (0.0, 0.0, 0.0, 1.0)
-  );
+  T3DRecorderCallback = procedure(primType: Integer; count: Integer; verts: PD3DVertex) of object;
 
 var
   GR_3DMode: Boolean = False;
   GR_Depth: Real = 0.0;
-  Projection: TMatrix;
-  World: TMatrix;
-  View: TMatrix;
-  MStack: array[0..MAX_MATRIX_STACK - 1] of TMatrix;
-  MStackTop: Integer = -1;
-  Prim_Numb: Integer = 0;
-  Prim_Kind: Integer = 0;
-  Prim_Tex: Integer = -1;
-  Prim_V: array[0..MAX_VERTICES - 1] of D3DVertex;
-  Prim_Tex_W: Real;
-  Prim_Tex_H: Real;
-
-function CreateGLMatrix(mat: TMatrix): TGLMatrix;
-function BuildOrthographicMatrixLH(w, h, zn, zf: Single): TMatrix;
-function BuildProjectionMatrixPerspectiveFovLH(fovy, aspect, zn, zf: Single): TMatrix;
-function BuildProjectionMatrixPerspectiveLH(w, h, zn, zf: Single): TMatrix;
-function VectorSubtract(v1, v2: TVector): TVector;
-function VectorDotProduct(v1, v2: TVector): Single;
-function VectorLength(v: PVector): Single;
-procedure VectorNormalize(v: PVector);
-function VectorCrossProduct(v1, v2: TVector): TVector;
-function BuildLookAtMatrixLH(eye, at, up: TVector): TMatrix;
-function Vector(x, y, z, w: Single): TVector;
-function MatrixMultiply(m1, m2: TMatrix): TMatrix;
-procedure MatrixTranslate(x, y, z: Single; var mat: TMatrix);
-procedure MatrixScale(x, y, z: Single; var mat: TMatrix);
-procedure MatrixRotateX(angle: Single; var mat: TMatrix);
-procedure MatrixRotateY(angle: Single; var mat: TMatrix);
-procedure MatrixRotateZ(angle: Single; var mat: TMatrix);
-procedure MatrixRotate(x, y, z, angle: Single; var mat: TMatrix);
+  GR_3D_RecorderProc: T3DRecorderCallback = nil;
 
 function GR_3D_Set_Mode(mode: Boolean): Boolean;
 function GR_3D_Get_Mode: Boolean;
@@ -131,246 +86,16 @@ procedure GR_3D_Draw_Floor(x1, y1, z1, x2, y2, z2: Real; tex: Integer; hrepeat, 
 implementation
 
 uses
-  Dialogs, GL, Graphics_Support, Graphics_OpenGL, Graphics_Texture, Graphics_Draw;
+  Windows, Graphics_Support, Graphics_Direct3D, Graphics_Texture, Graphics_Draw;
 
-function CreateGLMatrix(mat: TMatrix): TGLMatrix;
 var
-  i: Integer;
-  p: PSingle;
-begin
-  p := @mat[0, 0];
-  for i := 0 to 15 do
-    Result[i] := p[i];
-end;
-
-function BuildOrthographicMatrixLH(w, h, zn, zf: Single): TMatrix;
-begin
-  Result[0, 0] := 2.0 / w;
-  Result[0, 1] := 0.0;
-  Result[0, 2] := 0.0;
-  Result[0, 3] := 0.0;
-  Result[1, 0] := 0.0;
-  Result[1, 1] := 2.0 / h;
-  Result[1, 2] := 0.0;
-  Result[1, 3] := 0.0;
-  Result[2, 0] := 0.0;
-  Result[2, 1] := 0.0;
-  Result[2, 2] := 1.0 / (zf - zn);
-  Result[2, 3] := 0.0;
-  Result[3, 0] := 0.0;
-  Result[3, 1] := 0.0;
-  Result[3, 2] := zn / (zn - zf);
-  Result[3, 3] := 1.0;
-end;
-
-function BuildProjectionMatrixPerspectiveFovLH(fovy, aspect, zn, zf: Single): TMatrix;
-var
-  yScale, xScale: Single;
-begin
-  yScale := 1.0 / Tan(DegToRad(fovy / 2.0));
-  xScale := yScale / aspect;
-  Result[0, 0] := xScale;
-  Result[0, 1] := 0.0;
-  Result[0, 2] := 0.0;
-  Result[0, 3] := 0.0;
-  Result[1, 0] := 0.0;
-  Result[1, 1] := yScale;
-  Result[1, 2] := 0.0;
-  Result[1, 3] := 0.0;
-  Result[2, 0] := 0.0;
-  Result[2, 1] := 0.0;
-  Result[2, 2] := zf / (zf - zn);
-  Result[2, 3] := 1.0;
-  Result[3, 0] := 0.0;
-  Result[3, 1] := 0.0;
-  Result[3, 2] := (zf * zn) / (zn - zf);
-  Result[3, 3] := 0.0;
-end;
-
-function BuildProjectionMatrixPerspectiveLH(w, h, zn, zf: Single): TMatrix;
-begin
-  Result[0, 0] := (2.0 * zn) / w;
-  Result[0, 1] := 0.0;
-  Result[0, 2] := 0.0;
-  Result[0, 3] := 0.0;
-  Result[1, 0] := 0.0;
-  Result[1, 1] := (2.0 * zn) / h;
-  Result[1, 2] := 0.0;
-  Result[1, 3] := 0.0;
-  Result[2, 0] := 0.0;
-  Result[2, 1] := 0.0;
-  Result[2, 2] := zf / (zf - zn);
-  Result[2, 3] := 1.0;
-  Result[3, 0] := 0.0;
-  Result[3, 1] := 0.0;
-  Result[3, 2] := (zf * zn) / (zn - zf);
-  Result[3, 3] := 0.0;
-end;
-
-function VectorSubtract(v1, v2: TVector): TVector;
-begin
-  Result := NullVector;
-  Result.x := v1.x - v2.x;
-  Result.y := v1.y - v2.y;
-  Result.z := v1.z - v2.z;
-end;
-
-function VectorDotProduct(v1, v2: TVector): Single;
-begin
-  Result := v2.x * v1.x + v2.y * v1.y + v2.z * v1.z;
-end;
-
-function VectorLength(v: PVector): Single;
-begin
-  Result := Sqrt(v^.x * v^.x + v^.y * v^.y + v^.z * v^.z);
-end;
-
-procedure VectorNormalize(v: PVector);
-var
-  len: Single;
-begin
-  len := VectorLength(v);
-  if len <> 0.0 then
-  begin
-    v^.x := v^.x / len;
-    v^.y := v^.y / len;
-    v^.z := v^.z / len;
-  end;
-end;
-
-function VectorCrossProduct(v1, v2: TVector): TVector;
-begin
-  Result := NullVector;
-  Result.x := v2.z * v1.y - v2.y * v1.z;
-  Result.y := v2.x * v1.z - v2.z * v1.x;
-  Result.z := v2.y * v1.x - v2.x * v1.y;
-end;
-
-function BuildLookAtMatrixLH(eye, at, up: TVector): TMatrix;
-var
-  zaxis, xaxis, yaxis: TVector;
-begin
-  zaxis := VectorSubtract(at, eye);
-  VectorNormalize(@zaxis);
-  xaxis := VectorCrossProduct(up, zaxis);
-  VectorNormalize(@xaxis);
-  yaxis := VectorCrossProduct(zaxis, xaxis);
-
-  Result[0, 0] := xaxis.x;
-  Result[0, 1] := yaxis.x;
-  Result[0, 2] := zaxis.x;
-  Result[0, 3] := 0.0;
-
-  Result[1, 0] := xaxis.y;
-  Result[1, 1] := yaxis.y;
-  Result[1, 2] := zaxis.y;
-  Result[1, 3] := 0.0;
-
-  Result[2, 0] := xaxis.z;
-  Result[2, 1] := yaxis.z;
-  Result[2, 2] := zaxis.z;
-  Result[2, 3] := 0.0;
-
-  Result[3, 0] := -VectorDotProduct(xaxis, eye);
-  Result[3, 1] := -VectorDotProduct(yaxis, eye);
-  Result[3, 2] := -VectorDotProduct(zaxis, eye);
-  Result[3, 3] := 1.0;
-end;
-
-function Vector(x, y, z, w: Single): TVector;
-begin
-  Result.x := x;
-  Result.y := y;
-  Result.z := z;
-  Result.w := w;
-end;
-
-function MatrixMultiply(m1, m2: TMatrix): TMatrix;
-var
-  i, j: Integer;
-begin
-  Result := IdentityMatrix;
-  for i := 0 to 3 do
-    for j := 0 to 3 do
-      Result[i, j] := m2[i, 0] * m1[0, j] + m2[i, 1] * m1[1, j] +
-                      m2[i, 2] * m1[2, j] + m2[i, 3] * m1[3, j];
-end;
-
-procedure MatrixTranslate(x, y, z: Single; var mat: TMatrix);
-begin
-  mat := IdentityMatrix;
-  mat[3, 0] := x;
-  mat[3, 1] := y;
-  mat[3, 2] := z;
-end;
-
-procedure MatrixScale(x, y, z: Single; var mat: TMatrix);
-begin
-  mat := IdentityMatrix;
-  mat[0, 0] := x;
-  mat[1, 1] := y;
-  mat[2, 2] := z;
-end;
-
-procedure MatrixRotateX(angle: Single; var mat: TMatrix);
-var
-  s, c: Extended;
-begin
-  SinCos(angle, s, c);
-  mat := IdentityMatrix;
-  mat[1, 1] := c;
-  mat[1, 2] := s;
-  mat[2, 1] := -s;
-  mat[2, 2] := c;
-end;
-
-procedure MatrixRotateY(angle: Single; var mat: TMatrix);
-var
-  s, c: Extended;
-begin
-  SinCos(angle, s, c);
-  mat := IdentityMatrix;
-  mat[0, 0] := c;
-  mat[0, 2] := -s;
-  mat[2, 0] := s;
-  mat[2, 2] := c;
-end;
-
-procedure MatrixRotateZ(angle: Single; var mat: TMatrix);
-var
-  s, c: Extended;
-begin
-  SinCos(angle, s, c);
-  mat := IdentityMatrix;
-  mat[0, 0] := c;
-  mat[0, 1] := s;
-  mat[1, 0] := -s;
-  mat[1, 1] := c;
-end;
-
-procedure MatrixRotate(x, y, z, angle: Single; var mat: TMatrix);
-var
-  s, c: Extended;
-  v: TVector;
-begin
-  SinCos(angle, s, c);
-  v.x := x;
-  v.y := y;
-  v.z := z;
-  v.w := 0.0;
-  VectorNormalize(@v);
-  mat := IdentityMatrix;
-  mat[0, 0] := (1.0 - c) * v.x * v.x + c;
-  mat[0, 1] := (1.0 - c) * v.y * v.x - v.z * s;
-  mat[0, 2] := (1.0 - c) * v.z * v.x + v.y * s;
-  mat[1, 0] := (1.0 - c) * v.x * v.y + v.z * s;
-  mat[1, 1] := (1.0 - c) * v.y * v.y + c;
-  mat[1, 2] := (1.0 - c) * v.z * v.y - v.x * s;
-  mat[2, 0] := (1.0 - c) * v.x * v.z - v.y * s;
-  mat[2, 1] := (1.0 - c) * v.y * v.z + v.x * s;
-  mat[2, 2] := (1.0 - c) * v.z * v.z + c;
-  mat[3, 3] := 1.0;
-end;
+  MStack: array[0..MAX_MATRIX_STACK - 1] of TD3DMatrix;
+  MStackTop: Integer = -1;
+  Prim_Numb: Integer = 0;
+  Prim_Kind: Integer = 0;
+  Prim_Tex: Integer = -1;
+  Prim_V: array[0..MAX_VERTICES - 1] of D3DVertex;
+  AmbientColor: TColor = 0;
 
 function GR_3D_Set_Mode(mode: Boolean): Boolean;
 begin
@@ -380,13 +105,6 @@ begin
     GR_3DMode := mode;
     GR_D3D_Set_Perspective(mode);
     GR_D3D_Set_ZBuffer(GR_3DMode);
-    if not GR_D3D_Reset then
-    begin
-      ShowMessage('Failed to use 3D mode.');
-      GR_3DMode := False;
-      GR_D3D_Reset;
-      Result := False;
-    end;
   end;
 end;
 
@@ -397,273 +115,208 @@ end;
 
 procedure GR_3D_Clear_Z;
 begin
-  glClear(GL_DEPTH_BUFFER_BIT);
+  if GR_3DMode and (GR_D3D_Device <> nil) then
+    GR_D3D_Device.Clear(0, nil, D3DCLEAR_ZBUFFER, 0, 1.0, 0);
 end;
 
 procedure GR_3D_Set_Depth(depth: Real);
 begin
   if GR_3DMode then
-    GR_Depth := Min(16000.0, Max(-16000.0, depth))
+    GR_Depth := Math.Min(16000.0, Math.Max(-16000.0, depth))
   else
     GR_Depth := 0.0;
 end;
 
 procedure GR_3D_Projection_LookAt(xfrom, yfrom, zfrom, xto, yto, zto, xup, yup, zup: Real);
 var
-  vEye, vAt, vUp: TVector;
-  mv: TMatrix;
-  glmat: TGLMatrix;
+  vEye, vAt, vUp: TD3DVector;
+  mat: TD3DMatrix;
 begin
-  World := IdentityMatrix;
-  vUp := Vector(xup, yup, zup, 1.0);
-  vAt := Vector(xto, yto, zto, 1.0);
-  vEye := Vector(xfrom, yfrom, zfrom, 1.0);
-  View := BuildLookAtMatrixLH(vEye, vAt, vUp);
-  glMatrixMode(GL_MODELVIEW);
-  World := IdentityMatrix;
-  mv := MatrixMultiply(View, World);
-  glmat := CreateGLMatrix(mv);
-  glLoadMatrixf(@glmat[0]);
+  if GR_D3D_Device = nil then Exit;
+  vEye := D3DXVector3(xfrom, yfrom, zfrom);
+  vAt := D3DXVector3(xto, yto, zto);
+  vUp := D3DXVector3(xup, yup, zup);
+  D3DXMatrixLookAtLH(mat, vEye, vAt, vUp);
+  GR_D3D_Device.SetTransform(D3DTS_VIEW, mat);
 end;
 
 procedure GR_3D_Projection_LookAt_Ext(xfrom, yfrom, zfrom, xto, yto, zto, xup, yup, zup, angle, aspect, znear, zfar: Real);
 var
-  vEye, vAt, vUp: TVector;
-  mv: TMatrix;
-  glmat: TGLMatrix;
+  vEye, vAt, vUp: TD3DVector;
+  mat: TD3DMatrix;
 begin
-  vUp := Vector(xup, yup, zup, 1.0);
-  vAt := Vector(xto, yto, zto, 1.0);
-  vEye := Vector(xfrom, yfrom, zfrom, 1.0);
-  View := BuildLookAtMatrixLH(vEye, vAt, vUp);
-  World := IdentityMatrix;
-  mv := MatrixMultiply(View, World);
-  glmat := CreateGLMatrix(mv);
-  glMatrixMode(GL_MODELVIEW);
-  glLoadMatrixf(@glmat[0]);
-  Projection := BuildProjectionMatrixPerspectiveFovLH(angle, aspect, znear, zfar);
-  glmat := CreateGLMatrix(Projection);
-  glMatrixMode(GL_PROJECTION);
-  glLoadMatrixf(@glmat[0]);
+  if GR_D3D_Device = nil then Exit;
+  vEye := D3DXVector3(xfrom, yfrom, zfrom);
+  vAt := D3DXVector3(xto, yto, zto);
+  vUp := D3DXVector3(xup, yup, zup);
+  D3DXMatrixLookAtLH(mat, vEye, vAt, vUp);
+  GR_D3D_Device.SetTransform(D3DTS_VIEW, mat);
+  if znear <> zfar then
+  begin
+    D3DXMatrixPerspectiveFovLH(mat, angle * Pi / 180.0, aspect, znear, zfar);
+    GR_D3D_Device.SetTransform(D3DTS_PROJECTION, mat);
+  end;
 end;
 
 procedure GR_3D_Projection_Ortho(x, y, w, h, angle: Real);
 var
-  vEye, vAt, vUp: TVector;
-  mv: TMatrix;
-  glmat: TGLMatrix;
+  vEye, vAt, vUp: TD3DVector;
+  mat: TD3DMatrix;
+  rad: Real;
 begin
-  glMatrixMode(GL_PROJECTION);
-  Projection := BuildOrthographicMatrixLH(w, -h, 0.0, 32000.0);
-  glmat := CreateGLMatrix(Projection);
-  glLoadMatrixf(@glmat[0]);
-  glMatrixMode(GL_MODELVIEW);
-  vUp := Vector(Sin(-angle * Pi / 180.0), Cos(-angle * Pi / 180.0), 0.0, 1.0);
-  vAt := Vector(x + w / 2.0, y + h / 2.0, 0.0, 1.0);
-  vEye := Vector(x + w / 2.0, y + h / 2.0, -16000.0, 1.0);
-  View := BuildLookAtMatrixLH(vEye, vAt, vUp);
-  World := IdentityMatrix;
-  mv := MatrixMultiply(View, World);
-  glmat := CreateGLMatrix(mv);
-  glLoadMatrixf(@glmat[0]);
-  GR_3D_Set_Depth(-16000.0);
+  if GR_D3D_Device = nil then Exit;
+  rad := -angle * Pi / 180.0;
+  vUp := D3DXVector3(Sin(rad), Cos(rad), 0.0);
+  vAt := D3DXVector3(x + w / 2.0, y + h / 2.0, 0.0);
+  vEye := D3DXVector3(x + w / 2.0, y + h / 2.0, -16000.0);
+  D3DXMatrixLookAtLH(mat, vEye, vAt, vUp);
+  GR_D3D_Device.SetTransform(D3DTS_VIEW, mat);
+  D3DXMatrixOrthoLH(mat, w, -h, 1.0, 32000.0);
+  GR_D3D_Device.SetTransform(D3DTS_PROJECTION, mat);
 end;
 
 procedure GR_3D_Projection_Perspective(x, y, w, h, angle: Real);
 var
-  vEye, vAt, vUp: TVector;
-  mv: TMatrix;
-  glmat: TGLMatrix;
+  vEye, vAt, vUp: TD3DVector;
+  mat: TD3DMatrix;
+  rad: Real;
 begin
-  glMatrixMode(GL_PROJECTION);
-  { Faithful 1:1 with original YoYo70 binary: passes w / w and h / h }
-  Projection := BuildProjectionMatrixPerspectiveLH(w / w, h / h, 1.0, 32000.0);
-  glmat := CreateGLMatrix(Projection);
-  glLoadMatrixf(@glmat[0]);
-  glMatrixMode(GL_MODELVIEW);
-  vUp := Vector(Sin(-angle * Pi / 180.0), Cos(-angle * Pi / 180.0), 0.0, 1.0);
-  vAt := Vector(x + w / 2.0, y + h / 2.0, 0.0, 1.0);
-  vEye := Vector(x + w / 2.0, y + h / 2.0, -w, 1.0);
-  View := BuildLookAtMatrixLH(vEye, vAt, vUp);
-  World := IdentityMatrix;
-  mv := MatrixMultiply(View, World);
-  glmat := CreateGLMatrix(mv);
-  glLoadMatrixf(@glmat[0]);
+  if GR_D3D_Device = nil then Exit;
+  rad := -angle * Pi / 180.0;
+  vUp := D3DXVector3(Sin(rad), Cos(rad), 0.0);
+  vAt := D3DXVector3(x + w / 2.0, y + h / 2.0, 0.0);
+  vEye := D3DXVector3(x + w / 2.0, y + h / 2.0, -w);
+  D3DXMatrixLookAtLH(mat, vEye, vAt, vUp);
+  GR_D3D_Device.SetTransform(D3DTS_VIEW, mat);
+  if w = 0.0 then w := 1.0;
+  D3DXMatrixPerspectiveLH(mat, 1.0, h / w, 1.0, 32000.0);
+  GR_D3D_Device.SetTransform(D3DTS_PROJECTION, mat);
 end;
 
 procedure GR_3D_Transform_Set_Identity;
 var
-  mv: TMatrix;
-  glmat: TGLMatrix;
+  mat: TD3DMatrix;
 begin
-  World := IdentityMatrix;
-  glMatrixMode(GL_MODELVIEW);
-  mv := MatrixMultiply(View, World);
-  glmat := CreateGLMatrix(mv);
-  glLoadMatrixf(@glmat[0]);
+  if GR_D3D_Device = nil then Exit;
+  D3DXMatrixIdentity(mat);
+  GR_D3D_Device.SetTransform(D3DTS_WORLD, mat);
 end;
 
 procedure GR_3D_Transform_Set_Translation(x, y, z: Real);
 var
-  mv: TMatrix;
-  glmat: TGLMatrix;
+  mat: TD3DMatrix;
 begin
-  World := IdentityMatrix;
-  MatrixTranslate(x, y, z, World);
-  glMatrixMode(GL_MODELVIEW);
-  mv := MatrixMultiply(View, World);
-  glmat := CreateGLMatrix(mv);
-  glLoadMatrixf(@glmat[0]);
+  if GR_D3D_Device = nil then Exit;
+  D3DXMatrixTranslation(mat, x, y, z);
+  GR_D3D_Device.SetTransform(D3DTS_WORLD, mat);
 end;
 
 procedure GR_3D_Transform_Set_Scaling(x, y, z: Real);
 var
-  mv: TMatrix;
-  glmat: TGLMatrix;
+  mat: TD3DMatrix;
 begin
-  World := IdentityMatrix;
-  MatrixScale(x, y, z, World);
-  glMatrixMode(GL_MODELVIEW);
-  mv := MatrixMultiply(View, World);
-  glmat := CreateGLMatrix(mv);
-  glLoadMatrixf(@glmat[0]);
+  if GR_D3D_Device = nil then Exit;
+  D3DXMatrixScaling(mat, x, y, z);
+  GR_D3D_Device.SetTransform(D3DTS_WORLD, mat);
 end;
 
 procedure GR_3D_Transform_Set_Rotation_X(angle: Real);
 var
-  mv: TMatrix;
-  glmat: TGLMatrix;
+  mat: TD3DMatrix;
 begin
-  World := IdentityMatrix;
-  MatrixRotateX(-angle * Pi / 180.0, World);
-  glMatrixMode(GL_MODELVIEW);
-  mv := MatrixMultiply(View, World);
-  glmat := CreateGLMatrix(mv);
-  glLoadMatrixf(@glmat[0]);
+  if GR_D3D_Device = nil then Exit;
+  D3DXMatrixRotationX(mat, -angle * Pi / 180.0);
+  GR_D3D_Device.SetTransform(D3DTS_WORLD, mat);
 end;
 
 procedure GR_3D_Transform_Set_Rotation_Y(angle: Real);
 var
-  mv: TMatrix;
-  glmat: TGLMatrix;
+  mat: TD3DMatrix;
 begin
-  World := IdentityMatrix;
-  MatrixRotateY(-angle * Pi / 180.0, World);
-  glMatrixMode(GL_MODELVIEW);
-  mv := MatrixMultiply(View, World);
-  glmat := CreateGLMatrix(mv);
-  glLoadMatrixf(@glmat[0]);
+  if GR_D3D_Device = nil then Exit;
+  D3DXMatrixRotationY(mat, -angle * Pi / 180.0);
+  GR_D3D_Device.SetTransform(D3DTS_WORLD, mat);
 end;
 
 procedure GR_3D_Transform_Set_Rotation_Z(angle: Real);
 var
-  mv: TMatrix;
-  glmat: TGLMatrix;
+  mat: TD3DMatrix;
 begin
-  World := IdentityMatrix;
-  MatrixRotateZ(-angle * Pi / 180.0, World);
-  glMatrixMode(GL_MODELVIEW);
-  mv := MatrixMultiply(View, World);
-  glmat := CreateGLMatrix(mv);
-  glLoadMatrixf(@glmat[0]);
+  if GR_D3D_Device = nil then Exit;
+  D3DXMatrixRotationZ(mat, -angle * Pi / 180.0);
+  GR_D3D_Device.SetTransform(D3DTS_WORLD, mat);
 end;
 
 procedure GR_3D_Transform_Set_Rotation_Axis(x, y, z, angle: Real);
 var
-  mv: TMatrix;
-  glmat: TGLMatrix;
+  mat: TD3DMatrix;
+  v: TD3DVector;
 begin
-  World := IdentityMatrix;
-  MatrixRotate(x, y, z, -angle * Pi / 180.0, World);
-  glMatrixMode(GL_MODELVIEW);
-  mv := MatrixMultiply(View, World);
-  glmat := CreateGLMatrix(mv);
-  glLoadMatrixf(@glmat[0]);
+  if GR_D3D_Device = nil then Exit;
+  v := D3DXVector3(x, y, z);
+  D3DXMatrixRotationAxis(mat, v, -angle * Pi / 180.0);
+  GR_D3D_Device.SetTransform(D3DTS_WORLD, mat);
+end;
+
+procedure MultiplyWorld(const m: TD3DMatrix);
+var
+  cur, res: TD3DMatrix;
+begin
+  if GR_D3D_Device = nil then Exit;
+  D3DXMatrixIdentity(cur);
+  GR_D3D_Device.GetTransform(D3DTS_WORLD, cur);
+  D3DXMatrixMultiply(res, cur, m);
+  GR_D3D_Device.SetTransform(D3DTS_WORLD, res);
 end;
 
 procedure GR_3D_Transform_Add_Translation(x, y, z: Real);
 var
-  m, mv: TMatrix;
-  glmat: TGLMatrix;
+  m: TD3DMatrix;
 begin
-  m := IdentityMatrix;
-  MatrixTranslate(x, y, z, m);
-  World := MatrixMultiply(m, World);
-  glMatrixMode(GL_MODELVIEW);
-  mv := MatrixMultiply(View, World);
-  glmat := CreateGLMatrix(mv);
-  glLoadMatrixf(@glmat[0]);
+  D3DXMatrixTranslation(m, x, y, z);
+  MultiplyWorld(m);
 end;
 
 procedure GR_3D_Transform_Add_Scaling(x, y, z: Real);
 var
-  m, mv: TMatrix;
-  glmat: TGLMatrix;
+  m: TD3DMatrix;
 begin
-  m := IdentityMatrix;
-  MatrixScale(x, y, z, m);
-  World := MatrixMultiply(m, World);
-  glMatrixMode(GL_MODELVIEW);
-  mv := MatrixMultiply(View, World);
-  glmat := CreateGLMatrix(mv);
-  glLoadMatrixf(@glmat[0]);
+  D3DXMatrixScaling(m, x, y, z);
+  MultiplyWorld(m);
 end;
 
 procedure GR_3D_Transform_Add_Rotation_X(angle: Real);
 var
-  m, mv: TMatrix;
-  glmat: TGLMatrix;
+  m: TD3DMatrix;
 begin
-  m := IdentityMatrix;
-  MatrixRotateX(-angle * Pi / 180.0, m);
-  World := MatrixMultiply(m, World);
-  glMatrixMode(GL_MODELVIEW);
-  mv := MatrixMultiply(View, World);
-  glmat := CreateGLMatrix(mv);
-  glLoadMatrixf(@glmat[0]);
+  D3DXMatrixRotationX(m, -angle * Pi / 180.0);
+  MultiplyWorld(m);
 end;
 
 procedure GR_3D_Transform_Add_Rotation_Y(angle: Real);
 var
-  m, mv: TMatrix;
-  glmat: TGLMatrix;
+  m: TD3DMatrix;
 begin
-  m := IdentityMatrix;
-  MatrixRotateY(-angle * Pi / 180.0, m);
-  World := MatrixMultiply(m, World);
-  glMatrixMode(GL_MODELVIEW);
-  mv := MatrixMultiply(View, World);
-  glmat := CreateGLMatrix(mv);
-  glLoadMatrixf(@glmat[0]);
+  D3DXMatrixRotationY(m, -angle * Pi / 180.0);
+  MultiplyWorld(m);
 end;
 
 procedure GR_3D_Transform_Add_Rotation_Z(angle: Real);
 var
-  m, mv: TMatrix;
-  glmat: TGLMatrix;
+  m: TD3DMatrix;
 begin
-  m := IdentityMatrix;
-  MatrixRotateZ(-angle * Pi / 180.0, m);
-  World := MatrixMultiply(m, World);
-  glMatrixMode(GL_MODELVIEW);
-  mv := MatrixMultiply(View, World);
-  glmat := CreateGLMatrix(mv);
-  glLoadMatrixf(@glmat[0]);
+  D3DXMatrixRotationZ(m, -angle * Pi / 180.0);
+  MultiplyWorld(m);
 end;
 
 procedure GR_3D_Transform_Add_Rotation_Axis(x, y, z, angle: Real);
 var
-  m, mv: TMatrix;
-  glmat: TGLMatrix;
+  m: TD3DMatrix;
+  v: TD3DVector;
 begin
-  m := IdentityMatrix;
-  { Faithful 1:1 with original YoYo70 binary: positive angle (unlike Set_Rotation_Axis) }
-  MatrixRotate(x, y, z, angle * Pi / 180.0, m);
-  World := MatrixMultiply(m, World);
-  glMatrixMode(GL_MODELVIEW);
-  mv := MatrixMultiply(View, World);
-  glmat := CreateGLMatrix(mv);
-  glLoadMatrixf(@glmat[0]);
+  v := D3DXVector3(x, y, z);
+  D3DXMatrixRotationAxis(m, v, -angle * Pi / 180.0);
+  MultiplyWorld(m);
 end;
 
 procedure GR_3D_Transform_Stack_Clear;
@@ -679,10 +332,11 @@ end;
 function GR_3D_Transform_Stack_Push: Boolean;
 begin
   Result := False;
-  if MStackTop < MAX_MATRIX_STACK - 1 then
+  if (GR_D3D_Device <> nil) and (MStackTop < MAX_MATRIX_STACK - 1) then
   begin
     Inc(MStackTop);
-    MStack[MStackTop] := World;
+    D3DXMatrixIdentity(MStack[MStackTop]);
+    GR_D3D_Device.GetTransform(D3DTS_WORLD, MStack[MStackTop]);
     Result := True;
   end;
 end;
@@ -690,9 +344,9 @@ end;
 function GR_3D_Transform_Stack_Pop: Boolean;
 begin
   Result := False;
-  if MStackTop >= 0 then
+  if (GR_D3D_Device <> nil) and (MStackTop >= 0) then
   begin
-    World := MStack[MStackTop];
+    GR_D3D_Device.SetTransform(D3DTS_WORLD, MStack[MStackTop]);
     Dec(MStackTop);
     Result := True;
   end;
@@ -701,9 +355,9 @@ end;
 function GR_3D_Transform_Stack_Top: Boolean;
 begin
   Result := False;
-  if MStackTop >= 0 then
+  if (GR_D3D_Device <> nil) and (MStackTop >= 0) then
   begin
-    World := MStack[MStackTop];
+    GR_D3D_Device.SetTransform(D3DTS_WORLD, MStack[MStackTop]);
     Result := True;
   end;
 end;
@@ -720,55 +374,62 @@ end;
 
 procedure GR_3D_Light_Define_Ambient(col: TColor);
 var
-  c: array[0..3] of Single;
+  mat: TD3DMaterial8;
+  c: LongWord;
 begin
-  c[0] := Byte(col) / 255.0;
-  c[1] := Byte(col shr 8) / 255.0;
-  c[2] := Byte(col shr 16) / 255.0;
-  c[3] := 1.0;
-  glLightModelfv(GL_LIGHT_MODEL_AMBIENT, @c[0]);
+  AmbientColor := col;
+  if GR_D3D_Device = nil then Exit;
+  FillChar(mat, SizeOf(mat), 0);
+  mat.Diffuse.r := 1.0; mat.Diffuse.g := 1.0; mat.Diffuse.b := 1.0; mat.Diffuse.a := 1.0;
+  mat.Ambient.r := 1.0; mat.Ambient.g := 1.0; mat.Ambient.b := 1.0; mat.Ambient.a := 1.0;
+  mat.Specular.r := 1.0; mat.Specular.g := 1.0; mat.Specular.b := 1.0; mat.Specular.a := 1.0;
+  mat.Power := 1.0;
+  GR_D3D_Device.SetMaterial(mat);
+  c := LongWord(ColorToRGB(col));
+  GR_D3D_Device.SetRenderState(D3DRS_AMBIENT,
+    ((c and $FF0000) shr 16) or (c and $00FF00) or ((c and $0000FF) shl 16));
 end;
 
 procedure GR_3D_Light_Define_Direction(ind: Integer; dx, dy, dz: Real; col: TColor);
 var
-  pos: array[0..3] of Single;
-  c: array[0..3] of Single;
+  light: TD3DLight8;
+  c: LongWord;
 begin
-  pos[0] := dx;
-  pos[1] := dy;
-  pos[2] := dz;
-  pos[3] := 0.0;
-  glLightfv(GL_LIGHT0 + ind, GL_POSITION, @pos[0]);
-  c[0] := Byte(col) / 255.0;
-  c[1] := Byte(col shr 8) / 255.0;
-  c[2] := Byte(col shr 16) / 255.0;
-  c[3] := Byte(col shr 24) / 255.0;
-  glLightfv(GL_LIGHT0 + ind, GL_DIFFUSE, @c[0]);
+  if GR_D3D_Device = nil then Exit;
+  c := LongWord(ColorToRGB(col));
+  FillChar(light, SizeOf(light), 0);
+  light._Type := D3DLIGHT_DIRECTIONAL;
+  light.Diffuse.r := Byte(c) / 255.0;
+  light.Diffuse.g := Byte(c shr 8) / 255.0;
+  light.Diffuse.b := Byte(c shr 16) / 255.0;
+  light.Direction := D3DXVector3(dx, dy, dz);
+  GR_D3D_Device.SetLight(DWORD(ind), light);
 end;
 
 procedure GR_3D_Light_Define_Point(ind: Integer; x, y, z, range: Real; col: TColor);
 var
-  pos: array[0..3] of Single;
-  c: array[0..3] of Single;
+  light: TD3DLight8;
+  c: LongWord;
 begin
-  pos[0] := x;
-  pos[1] := y;
-  pos[2] := z;
-  pos[3] := 1.0;
-  glLightfv(GL_LIGHT0 + ind, GL_POSITION, @pos[0]);
-  c[0] := Byte(col) / 255.0;
-  c[1] := Byte(col shr 8) / 255.0;
-  c[2] := Byte(col shr 16) / 255.0;
-  c[3] := Byte(col shr 24) / 255.0;
-  glLightfv(GL_LIGHT0 + ind, GL_DIFFUSE, @c[0]);
+  if GR_D3D_Device = nil then Exit;
+  c := LongWord(ColorToRGB(col));
+  FillChar(light, SizeOf(light), 0);
+  light._Type := D3DLIGHT_POINT;
+  light.Diffuse.r := Byte(c) / 255.0;
+  light.Diffuse.g := Byte(c shr 8) / 255.0;
+  light.Diffuse.b := Byte(c shr 16) / 255.0;
+  light.Position := D3DXVector3(x, y, z);
+  light.Range := range;
+  light.Attenuation0 := 1.0;
+  if range > 0.0 then
+    light.Attenuation1 := 4.0 / range;
+  GR_D3D_Device.SetLight(DWORD(ind), light);
 end;
 
 procedure GR_3D_Light_Enable(ind: Integer; enable: Boolean);
 begin
-  if enable then
-    glEnable(GL_LIGHT0 + ind)
-  else
-    glDisable(GL_LIGHT0 + ind);
+  if GR_D3D_Device = nil then Exit;
+  GR_D3D_Device.LightEnable(DWORD(ind), enable);
 end;
 
 procedure GR_3D_Primitive_Begin(kind, tex: Integer);
@@ -776,8 +437,6 @@ begin
   Prim_Numb := 0;
   Prim_Kind := kind;
   Prim_Tex := tex;
-  Prim_Tex_W := GR_Texture_Get_ActualWidth(tex);
-  Prim_Tex_H := GR_Texture_Get_ActualHeight(Prim_Tex);
 end;
 
 procedure GR_3D_Vertex(x, y, z: Real);
@@ -790,7 +449,7 @@ begin
     Prim_V[Prim_Numb].nx := 0.0;
     Prim_V[Prim_Numb].ny := 0.0;
     Prim_V[Prim_Numb].nz := 0.0;
-    Prim_V[Prim_Numb].col := GR_Draw_Get_D3DColor;
+    Prim_V[Prim_Numb].col := GR_Draw_Get_D3DColor and $FFFFFFFE;
     Prim_V[Prim_Numb].tu := 0.0;
     Prim_V[Prim_Numb].tv := 0.0;
     Inc(Prim_Numb);
@@ -807,7 +466,7 @@ begin
     Prim_V[Prim_Numb].nx := 0.0;
     Prim_V[Prim_Numb].ny := 0.0;
     Prim_V[Prim_Numb].nz := 0.0;
-    Prim_V[Prim_Numb].col := GR_Color_To_D3DColor(col, alpha);
+    Prim_V[Prim_Numb].col := GR_Color_To_D3DColor(col, alpha) or 1;
     Prim_V[Prim_Numb].tu := 0.0;
     Prim_V[Prim_Numb].tv := 0.0;
     Inc(Prim_Numb);
@@ -824,7 +483,7 @@ begin
     Prim_V[Prim_Numb].nx := 0.0;
     Prim_V[Prim_Numb].ny := 0.0;
     Prim_V[Prim_Numb].nz := 0.0;
-    Prim_V[Prim_Numb].col := GR_Draw_Get_D3DColor;
+    Prim_V[Prim_Numb].col := GR_Draw_Get_D3DColor and $FFFFFFFE;
     Prim_V[Prim_Numb].tu := u;
     Prim_V[Prim_Numb].tv := v;
     Inc(Prim_Numb);
@@ -841,7 +500,7 @@ begin
     Prim_V[Prim_Numb].nx := 0.0;
     Prim_V[Prim_Numb].ny := 0.0;
     Prim_V[Prim_Numb].nz := 0.0;
-    Prim_V[Prim_Numb].col := GR_Color_To_D3DColor(col, alpha);
+    Prim_V[Prim_Numb].col := GR_Color_To_D3DColor(col, alpha) or 1;
     Prim_V[Prim_Numb].tu := u;
     Prim_V[Prim_Numb].tv := v;
     Inc(Prim_Numb);
@@ -858,7 +517,7 @@ begin
     Prim_V[Prim_Numb].nx := nx;
     Prim_V[Prim_Numb].ny := ny;
     Prim_V[Prim_Numb].nz := nz;
-    Prim_V[Prim_Numb].col := GR_Draw_Get_D3DColor;
+    Prim_V[Prim_Numb].col := GR_Draw_Get_D3DColor and $FFFFFFFE;
     Prim_V[Prim_Numb].tu := 0.0;
     Prim_V[Prim_Numb].tv := 0.0;
     Inc(Prim_Numb);
@@ -875,7 +534,7 @@ begin
     Prim_V[Prim_Numb].nx := nx;
     Prim_V[Prim_Numb].ny := ny;
     Prim_V[Prim_Numb].nz := nz;
-    Prim_V[Prim_Numb].col := GR_Color_To_D3DColor(col, alpha);
+    Prim_V[Prim_Numb].col := GR_Color_To_D3DColor(col, alpha) or 1;
     Prim_V[Prim_Numb].tu := 0.0;
     Prim_V[Prim_Numb].tv := 0.0;
     Inc(Prim_Numb);
@@ -892,7 +551,7 @@ begin
     Prim_V[Prim_Numb].nx := nx;
     Prim_V[Prim_Numb].ny := ny;
     Prim_V[Prim_Numb].nz := nz;
-    Prim_V[Prim_Numb].col := GR_Draw_Get_D3DColor;
+    Prim_V[Prim_Numb].col := GR_Draw_Get_D3DColor and $FFFFFFFE;
     Prim_V[Prim_Numb].tu := u;
     Prim_V[Prim_Numb].tv := v;
     Inc(Prim_Numb);
@@ -909,7 +568,7 @@ begin
     Prim_V[Prim_Numb].nx := nx;
     Prim_V[Prim_Numb].ny := ny;
     Prim_V[Prim_Numb].nz := nz;
-    Prim_V[Prim_Numb].col := GR_Color_To_D3DColor(col, alpha);
+    Prim_V[Prim_Numb].col := GR_Color_To_D3DColor(col, alpha) or 1;
     Prim_V[Prim_Numb].tu := u;
     Prim_V[Prim_Numb].tv := v;
     Inc(Prim_Numb);
@@ -918,34 +577,30 @@ end;
 
 procedure GR_3D_Primitive_End;
 var
-  mode: GLenum;
-  i: Integer;
+  pt: DWORD;
+  pc: Integer;
 begin
   if (Prim_Kind < 1) or (Prim_Kind > 6) then Exit;
   case Prim_Kind of
-    1: mode := GL_POINTS;
-    2: mode := GL_LINES;
-    3: mode := GL_LINE_STRIP;
-    4: mode := GL_TRIANGLES;
-    5: mode := GL_TRIANGLE_STRIP;
-    6: mode := GL_TRIANGLE_FAN;
+    1: begin pt := D3DPT_POINTLIST; pc := Prim_Numb; end;
+    2: begin pt := D3DPT_LINELIST; pc := Prim_Numb div 2; end;
+    3: begin pt := D3DPT_LINESTRIP; pc := Prim_Numb - 1; end;
+    4: begin pt := D3DPT_TRIANGLELIST; pc := Prim_Numb div 3; end;
+    5: begin pt := D3DPT_TRIANGLESTRIP; pc := Prim_Numb - 2; end;
+    6: begin pt := D3DPT_TRIANGLEFAN; pc := Prim_Numb - 2; end;
   else
-    mode := GL_POINTS;
+    Exit;
   end;
-  GR_Texture_Set(Prim_Tex);
-  glBegin(mode);
-  for i := 0 to Prim_Numb - 1 do
+  if pc <= 0 then Exit;
+  if Assigned(GR_3D_RecorderProc) then
   begin
-    glColor4ub(
-      Byte(Prim_V[i].col and $FF),
-      Byte((Prim_V[i].col shr 8) and $FF),
-      Byte((Prim_V[i].col shr 16) and $FF),
-      Byte((Prim_V[i].col shr 24) and $FF));
-    glNormal3fv(@Prim_V[i].nx);
-    glTexCoord2f(Prim_V[i].tu, Prim_V[i].tv);
-    glVertex3f(Prim_V[i].x, Prim_V[i].y, Prim_V[i].z);
+    GR_3D_RecorderProc(Integer(pt), Prim_Numb, @Prim_V[0]);
+    Exit;
   end;
-  glEnd;
+  if GR_D3D_Device = nil then Exit;
+  GR_Texture_Set(Prim_Tex);
+  GR_D3D_Device.SetVertexShader(D3DFVF_3DVERTEX);
+  GR_D3D_Device.DrawPrimitiveUP(pt, DWORD(pc), @Prim_V[0], SizeOf(D3DVertex));
   GR_Texture_Set(-1);
 end;
 
@@ -1012,11 +667,7 @@ begin
   GR_D3D_Set_Texture_Repeat(True);
   if steps < 3 then steps := 3;
   if steps > 128 then steps := 128;
-  for i := 0 to 128 do
-  begin
-    cc[i] := 0.0;
-    ss[i] := 0.0;
-  end;
+  for i := 0 to 128 do begin cc[i] := 0.0; ss[i] := 0.0; end;
   for i := 0 to steps do
   begin
     cc[i] := Cos(2 * i * Pi / steps);
@@ -1067,11 +718,7 @@ begin
   GR_D3D_Set_Texture_Repeat(True);
   if steps < 3 then steps := 3;
   if steps > 128 then steps := 128;
-  for i := 0 to 128 do
-  begin
-    cc[i] := 0.0;
-    ss[i] := 0.0;
-  end;
+  for i := 0 to 128 do begin cc[i] := 0.0; ss[i] := 0.0; end;
   for i := 0 to steps do
   begin
     cc[i] := Cos(2 * i * Pi / steps);
@@ -1114,11 +761,7 @@ begin
   GR_D3D_Set_Texture_Repeat(True);
   if steps < 3 then steps := 3;
   if steps > 128 then steps := 128;
-  for i := 0 to 128 do
-  begin
-    cc[i] := 0.0;
-    ss[i] := 0.0;
-  end;
+  for i := 0 to 128 do begin cc[i] := 0.0; ss[i] := 0.0; end;
   for i := 0 to steps do
   begin
     cc[i] := Cos(2 * i * Pi / steps);

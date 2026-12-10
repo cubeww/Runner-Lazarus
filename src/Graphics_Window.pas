@@ -8,6 +8,7 @@ uses
   Graphics, Forms;
 
 procedure GR_Window_Init(f: TForm);
+function GR_Window_Get_Form: TForm;
 function GR_Window_Get_Handle: LongWord;
 procedure GR_Window_Set_Visible(val: Boolean);
 function GR_Window_Get_Visible: Boolean;
@@ -41,11 +42,13 @@ function GR_Window_Get_Region_Width: Integer;
 function GR_Window_Get_Region_Height: Integer;
 procedure GR_Window_Set_Region_Scale(scale: Real; adaptwindow: Boolean);
 function GR_Window_Get_Region_Scale: Real;
+procedure GR_Window_Get_Region_Rectangle(var rx, ry, rw, rh: Integer);
 procedure GR_Window_Region_Convert(x, y: Integer; var rx, ry: Integer);
 procedure GR_Window_View_Define(ind: Integer; portx, porty, portw, porth, worldx, worldy, worldw, worldh, worldangle: Real);
 procedure GR_Window_View_Undefine(ind: Integer);
 procedure GR_View_Undefine_All;
 procedure GR_Window_View_Convert(ind, x, y: Integer; var vx, vy: Integer);
+procedure GR_Window_View_Convert_Back(ind: Integer; vx, vy: Real; var x, y: Integer);
 function GR_Window_Mouse_Get_X: Integer;
 function GR_Window_Mouse_Get_Y: Integer;
 procedure GR_Window_Mouse_Set(x, y: Integer);
@@ -61,7 +64,8 @@ procedure GR_Window_Views_Mouse_Set(x, y: Integer);
 implementation
 
 uses
-  Math, sdl, Run_Global, Graphics_SDL;
+  Windows, SysUtils, Classes, Types, Math, Controls,
+  Graphics_Display, Graphics_Direct3D;
 
 type
   RView = record
@@ -71,7 +75,16 @@ type
     worldangle: Real;
   end;
 
+  TWindowCallback = class
+  public
+    procedure FormPaint(Sender: TObject);
+    procedure FormResize(Sender: TObject);
+    procedure FormConstrainedResize(Sender: TObject; var MinWidth, MinHeight, MaxWidth, MaxHeight: TConstraintSize);
+  end;
+
 var
+  Wind_Callback: TWindowCallback = nil;
+  Wind_Form: TForm = nil;
   Wind_Border: Boolean = True;
   Wind_BorderIcons: Boolean = True;
   Wind_FullScreen: Boolean = False;
@@ -84,49 +97,170 @@ var
   Wind_RegionHeight: Integer = 480;
   Wind_RegionScale: Real = 1.0;
   Wind_BusyChanging: Boolean = False;
+  Wind_BorderExtraW: Integer = 0;
+  Wind_BorderExtraH: Integer = 0;
   _views_count: Integer = 0;
   _views: array[0..31] of RView;
 
 procedure Wind_SaveSize;
+var
+  orig: TPoint;
 begin
-  if Wind_FullScreen then
+  if (Wind_Form = nil) or Wind_FullScreen or Wind_BusyChanging then
     Exit;
-  if Wind_BusyChanging then
-    Exit;
+  orig := Wind_Form.ClientOrigin;
+  Wind_X := orig.X;
+  Wind_Y := orig.Y;
+  Wind_Width := Wind_Form.ClientWidth;
+  Wind_Height := Wind_Form.ClientHeight;
+  Wind_BorderExtraW := Wind_Form.Width - Wind_Form.ClientWidth;
+  Wind_BorderExtraH := Wind_Form.Height - Wind_Form.ClientHeight;
 end;
 
-procedure Wind_AdaptSize(force: Boolean);
+procedure Wind_AdaptSize;
+var
+  orig: TPoint;
+  newLeft, newTop, newW, newH: Integer;
 begin
+  if Wind_Form = nil then
+    Exit;
   Wind_BusyChanging := True;
   try
     if Wind_FullScreen then
-      g_Video_Flags := g_Video_Flags or SDL_FULLSCREEN
+    begin
+      Wind_Form.BorderStyle := bsNone;
+      Wind_Form.SetBounds(0, 0, GR_Display_Get_Width, GR_Display_Get_Height);
+    end
     else
-      g_Video_Flags := g_Video_Flags and ($FFFFFFFF xor LongWord(SDL_FULLSCREEN));
-    Graphics_Set_Screen_SDL(Wind_Width, Wind_Height, 32, force);
+    begin
+      if Wind_Border then
+      begin
+        if Wind_Sizeable then
+          Wind_Form.BorderStyle := bsSizeable
+        else
+          Wind_Form.BorderStyle := bsSingle;
+      end
+      else
+        Wind_Form.BorderStyle := bsNone;
+
+      if Wind_BorderIcons then
+      begin
+        if Wind_Sizeable then
+          Wind_Form.BorderIcons := [biSystemMenu, biMinimize, biMaximize]
+        else
+          Wind_Form.BorderIcons := [biSystemMenu, biMinimize];
+      end
+      else
+        Wind_Form.BorderIcons := [];
+
+      orig := Wind_Form.ClientOrigin;
+      newLeft := Wind_X + (Wind_Form.Left - orig.X);
+      newTop := Wind_Y + (Wind_Form.Top - orig.Y);
+      newW := Wind_Width + (Wind_Form.Width - Wind_Form.ClientWidth);
+      newH := Wind_Height + (Wind_Form.Height - Wind_Form.ClientHeight);
+      Wind_Form.SetBounds(newLeft, newTop, newW, newH);
+      Wind_BorderExtraW := Wind_Form.Width - Wind_Form.ClientWidth;
+      Wind_BorderExtraH := Wind_Form.Height - Wind_Form.ClientHeight;
+    end;
   finally
     Wind_BusyChanging := False;
   end;
 end;
 
+{ TWindowCallback }
+
+procedure TWindowCallback.FormPaint(Sender: TObject);
+var
+  rx, ry, rw, rh: Integer;
+  cw, ch: Integer;
+  rgn: HRGN;
+begin
+  if Wind_Form = nil then Exit;
+  GR_Window_Get_Region_Rectangle(rx, ry, rw, rh);
+  cw := Wind_Form.ClientWidth;
+  ch := Wind_Form.ClientHeight;
+  rgn := CreateRectRgn(0, 0, cw, ch);
+  try
+    SelectClipRgn(Wind_Form.Canvas.Handle, rgn);
+    Wind_Form.Canvas.Brush.Color := Wind_Form.Color;
+    Wind_Form.Canvas.Brush.Style := bsSolid;
+    { Fill the 4 letterbox/pillarbox bands around the region rectangle (matches gm81.exe TCallback.FormPaint) }
+    if rx > 0 then
+      Wind_Form.Canvas.FillRect(Rect(0, 0, rx, ch));
+    if rx + rw < cw then
+      Wind_Form.Canvas.FillRect(Rect(rx + rw, 0, cw, ch));
+    if ry > 0 then
+      Wind_Form.Canvas.FillRect(Rect(0, 0, cw, ry));
+    if ry + rh < ch then
+      Wind_Form.Canvas.FillRect(Rect(0, ry + rh, cw, ch));
+    GR_D3D_Refresh;
+    SelectClipRgn(Wind_Form.Canvas.Handle, 0);
+  finally
+    DeleteObject(rgn);
+  end;
+end;
+
+procedure TWindowCallback.FormResize(Sender: TObject);
+begin
+  Wind_SaveSize;
+  if (Wind_Form <> nil) and Assigned(Wind_Form.OnPaint) then
+    Wind_Form.OnPaint(Wind_Form);
+end;
+
+procedure TWindowCallback.FormConstrainedResize(Sender: TObject; var MinWidth, MinHeight, MaxWidth, MaxHeight: TConstraintSize);
+var
+  reqW, reqH: Integer;
+begin
+  if Wind_BusyChanging or Wind_FullScreen or (Wind_RegionScale <= 0.0) then
+    Exit;
+  reqW := Wind_BorderExtraW + Round(Wind_RegionWidth * Wind_RegionScale);
+  if MinWidth < reqW then
+    MinWidth := reqW;
+  reqH := Wind_BorderExtraH + Round(Wind_RegionHeight * Wind_RegionScale);
+  if MinHeight < reqH then
+    MinHeight := reqH;
+end;
+
 procedure GR_Window_Init(f: TForm);
 begin
-  Wind_AdaptSize(False);
+  Wind_Form := f;
+  if Wind_Callback = nil then
+    Wind_Callback := TWindowCallback.Create;
+  if Wind_Form <> nil then
+  begin
+    Wind_Form.OnConstrainedResize := Wind_Callback.FormConstrainedResize;
+    Wind_Form.OnPaint := Wind_Callback.FormPaint;
+    Wind_Form.OnResize := Wind_Callback.FormResize;
+  end;
+  Wind_AdaptSize;
+end;
+
+function GR_Window_Get_Form: TForm;
+begin
+  Result := Wind_Form;
 end;
 
 function GR_Window_Get_Handle: LongWord;
 begin
-  Result := 0;
+  if Wind_Form <> nil then
+    Result := LongWord(Wind_Form.Handle)
+  else
+    Result := 0;
 end;
 
 procedure GR_Window_Set_Visible(val: Boolean);
 begin
+  if Wind_Form <> nil then
+    Wind_Form.Visible := val;
   Wind_SaveSize;
 end;
 
 function GR_Window_Get_Visible: Boolean;
 begin
-  Result := True;
+  if Wind_Form <> nil then
+    Result := Wind_Form.Visible
+  else
+    Result := False;
 end;
 
 procedure GR_Window_Set_FullScreen(val: Boolean);
@@ -135,7 +269,7 @@ begin
   begin
     Wind_SaveSize;
     Wind_FullScreen := val;
-    Wind_AdaptSize(True);
+    Wind_AdaptSize;
   end;
 end;
 
@@ -148,7 +282,7 @@ procedure GR_Window_Set_ShowBorder(val: Boolean);
 begin
   Wind_SaveSize;
   Wind_Border := val;
-  Wind_AdaptSize(False);
+  Wind_AdaptSize;
 end;
 
 function GR_Window_Get_ShowBorder: Boolean;
@@ -160,7 +294,7 @@ procedure GR_Window_Set_ShowIcons(val: Boolean);
 begin
   Wind_SaveSize;
   Wind_BorderIcons := val;
-  Wind_AdaptSize(False);
+  Wind_AdaptSize;
 end;
 
 function GR_Window_Get_ShowIcons: Boolean;
@@ -170,18 +304,23 @@ end;
 
 procedure GR_Window_Set_StayOnTop(val: Boolean);
 begin
+  if Wind_Form = nil then Exit;
+  if val then
+    Wind_Form.FormStyle := fsStayOnTop
+  else
+    Wind_Form.FormStyle := fsNormal;
 end;
 
 function GR_Window_Get_StayOnTop: Boolean;
 begin
-  Result := False;
+  Result := (Wind_Form <> nil) and (Wind_Form.FormStyle = fsStayOnTop);
 end;
 
 procedure GR_Window_Set_Sizeable(val: Boolean);
 begin
   Wind_SaveSize;
   Wind_Sizeable := val;
-  Wind_AdaptSize(False);
+  Wind_AdaptSize;
 end;
 
 function GR_Window_Get_Sizeable: Boolean;
@@ -191,47 +330,63 @@ end;
 
 procedure GR_Window_Set_Caption(str: string);
 begin
-  SDL_WM_SetCaption(PChar(str), nil);
+  if Wind_Form <> nil then
+    Wind_Form.Caption := str;
 end;
 
 function GR_Window_Get_Caption: string;
-var
-  title, icon: PChar;
 begin
-  title := nil;
-  icon := nil;
-  SDL_WM_GetCaption(title, icon);
-  Result := string(title);
+  if Wind_Form <> nil then
+    Result := Wind_Form.Caption
+  else
+    Result := '';
 end;
 
 procedure GR_Window_Set_Cursor(curs: Integer);
 begin
-  if curs = -1 then
-    SDL_ShowCursor(SDL_DISABLE)
-  else
-    SDL_ShowCursor(SDL_ENABLE);
+  if Wind_Form <> nil then
+    Wind_Form.Cursor := TCursor(curs);
 end;
 
 function GR_Window_Get_Cursor: Integer;
 begin
-  Result := SDL_ShowCursor(SDL_QUERY);
+  if Wind_Form <> nil then
+    Result := Integer(Wind_Form.Cursor)
+  else
+    Result := 0;
 end;
 
 procedure GR_Window_Set_Color(col: TColor);
 begin
-  g_WindowColour := col;
+  if Wind_Form <> nil then
+    Wind_Form.Color := col;
 end;
 
 function GR_Window_Get_Color: TColor;
 begin
-  Result := g_WindowColour;
+  if Wind_Form <> nil then
+    Result := Wind_Form.Color
+  else
+    Result := clBlack;
 end;
 
 procedure GR_Window_Center;
+var
+  cw, ch: Integer;
 begin
+  if Wind_Form <> nil then
+  begin
+    cw := Wind_Form.ClientWidth;
+    ch := Wind_Form.ClientHeight;
+  end
+  else
+  begin
+    cw := Wind_Width;
+    ch := Wind_Height;
+  end;
   GR_Window_Set_Position(
-    (g_Resolution_Width - g_Screen^.clip_rect.w) div 2,
-    (g_Resolution_Height - g_Screen^.clip_rect.h) div 2);
+    (GR_Display_Get_Width - cw) div 2,
+    (GR_Display_Get_Height - ch) div 2);
 end;
 
 procedure GR_Window_Default;
@@ -246,8 +401,8 @@ begin
     h := Round(Wind_RegionHeight * Wind_RegionScale);
   end;
   GR_Window_Set_Rectangle(
-    (g_Resolution_Width - w) div 2,
-    (g_Resolution_Height - h) div 2,
+    (GR_Display_Get_Width - w) div 2,
+    (GR_Display_Get_Height - h) div 2,
     w, h);
 end;
 
@@ -263,7 +418,7 @@ begin
     Wind_Width := Max(Wind_Width, Integer(Round(Wind_RegionWidth * Wind_RegionScale)));
     Wind_Height := Max(Wind_Height, Integer(Round(Wind_RegionHeight * Wind_RegionScale)));
   end;
-  Wind_AdaptSize(False);
+  Wind_AdaptSize;
 end;
 
 procedure GR_Window_Set_Position(x, y: Integer);
@@ -271,7 +426,7 @@ begin
   Wind_SaveSize;
   Wind_X := x;
   Wind_Y := y;
-  Wind_AdaptSize(False);
+  Wind_AdaptSize;
 end;
 
 procedure GR_Window_Set_Size(w, h: Integer);
@@ -284,27 +439,39 @@ begin
     Wind_Width := Max(Wind_Width, Integer(Round(Wind_RegionWidth * Wind_RegionScale)));
     Wind_Height := Max(Wind_Height, Integer(Round(Wind_RegionHeight * Wind_RegionScale)));
   end;
-  Wind_AdaptSize(False);
+  Wind_AdaptSize;
 end;
 
 function GR_Window_Get_X: Integer;
 begin
-  Result := g_Screen^.clip_rect.x;
+  if Wind_Form <> nil then
+    Result := Wind_Form.ClientOrigin.X
+  else
+    Result := Wind_X;
 end;
 
 function GR_Window_Get_Y: Integer;
 begin
-  Result := g_Screen^.clip_rect.y;
+  if Wind_Form <> nil then
+    Result := Wind_Form.ClientOrigin.Y
+  else
+    Result := Wind_Y;
 end;
 
 function GR_Window_Get_Width: Integer;
 begin
-  Result := g_Screen^.w;
+  if Wind_Form <> nil then
+    Result := Wind_Form.ClientWidth
+  else
+    Result := Wind_Width;
 end;
 
 function GR_Window_Get_Height: Integer;
 begin
-  Result := g_Screen^.h;
+  if Wind_Form <> nil then
+    Result := Wind_Form.ClientHeight
+  else
+    Result := Wind_Height;
 end;
 
 procedure GR_Window_Set_Region_Size(w, h: Integer; adaptwindow: Boolean);
@@ -324,6 +491,8 @@ begin
     else if (nw > Wind_Width) or (nh > Wind_Height) then
       GR_Window_Set_Size(Max(nw, Wind_Width), Max(nh, Wind_Height));
   end;
+  if Wind_Form <> nil then
+    Wind_Form.Invalidate;
 end;
 
 function GR_Window_Get_Region_Width: Integer;
@@ -350,6 +519,8 @@ begin
     else if (nw > Wind_Width) or (nh > Wind_Height) then
       GR_Window_Set_Size(Max(nw, Wind_Width), Max(nh, Wind_Height));
   end;
+  if Wind_Form <> nil then
+    Wind_Form.Invalidate;
 end;
 
 function GR_Window_Get_Region_Scale: Real;
@@ -357,23 +528,58 @@ begin
   Result := Wind_RegionScale;
 end;
 
-procedure GR_Window_Region_Convert(x, y: Integer; var rx, ry: Integer);
+procedure GR_Window_Get_Region_Rectangle(var rx, ry, rw, rh: Integer);
 var
-  xx, yy, ox, oy: Integer;
+  cw, ch: Integer;
   sc: Real;
 begin
-  xx := x - g_Screen^.clip_rect.x;
-  yy := y - g_Screen^.clip_rect.y;
+  cw := GR_Window_Get_Width;
+  ch := GR_Window_Get_Height;
   if Wind_RegionScale = 0.0 then
   begin
-    rx := Round((xx * Wind_RegionWidth) / g_Screen^.w);
-    ry := Round((yy * Wind_RegionHeight) / g_Screen^.h);
+    rx := 0;
+    ry := 0;
+    rw := cw;
+    rh := ch;
   end
   else
   begin
     sc := Wind_RegionScale;
     if sc < 0.0 then
-      sc := Min(g_Screen^.w / Wind_RegionWidth, g_Screen^.h / Wind_RegionHeight);
+    begin
+      if (Wind_RegionWidth > 0) and (Wind_RegionHeight > 0) then
+        sc := Min(cw / Wind_RegionWidth, ch / Wind_RegionHeight)
+      else
+        sc := 1.0;
+    end;
+    rw := Round(Wind_RegionWidth * sc);
+    rh := Round(Wind_RegionHeight * sc);
+    rx := (cw - rw) div 2;
+    ry := (ch - rh) div 2;
+  end;
+end;
+
+procedure GR_Window_Region_Convert(x, y: Integer; var rx, ry: Integer);
+var
+  xx, yy, ox, oy, cw, ch: Integer;
+  sc: Real;
+begin
+  xx := x - GR_Window_Get_X;
+  yy := y - GR_Window_Get_Y;
+  cw := GR_Window_Get_Width;
+  ch := GR_Window_Get_Height;
+  if cw < 1 then cw := 1;
+  if ch < 1 then ch := 1;
+  if Wind_RegionScale = 0.0 then
+  begin
+    rx := Round((xx * Wind_RegionWidth) / cw);
+    ry := Round((yy * Wind_RegionHeight) / ch);
+  end
+  else
+  begin
+    sc := Wind_RegionScale;
+    if sc < 0.0 then
+      sc := Min(cw / Wind_RegionWidth, ch / Wind_RegionHeight);
     if sc = 0.0 then
     begin
       rx := 0;
@@ -381,8 +587,8 @@ begin
     end
     else
     begin
-      ox := (g_Screen^.w - Round(Wind_RegionWidth * sc)) div 2;
-      oy := (g_Screen^.h - Round(Wind_RegionHeight * sc)) div 2;
+      ox := (cw - Round(Wind_RegionWidth * sc)) div 2;
+      oy := (ch - Round(Wind_RegionHeight * sc)) div 2;
       rx := Round((xx - ox) / sc);
       ry := Round((yy - oy) / sc);
     end;
@@ -454,39 +660,67 @@ begin
   end;
 end;
 
+procedure GR_Window_View_Convert_Back(ind: Integer; vx, vy: Real; var x, y: Integer);
+var
+  xx, yy, rad, rx, ry: Real;
+begin
+  x := Round(vx);
+  y := Round(vy);
+  if (ind < 0) or (ind >= 32) or (not _views[ind].def) then
+    Exit;
+  if (_views[ind].worldw = 0.0) or (_views[ind].worldh = 0.0) then
+    Exit;
+  xx := vx - _views[ind].worldx;
+  yy := vy - _views[ind].worldy;
+  if Abs(_views[ind].worldangle) >= 0.01 then
+  begin
+    xx := xx - _views[ind].worldw / 2.0;
+    yy := yy - _views[ind].worldh / 2.0;
+    rad := _views[ind].worldangle * Pi / 180.0;
+    rx := _views[ind].worldw / 2.0 + Cos(rad) * xx + Sin(rad) * yy;
+    ry := _views[ind].worldh / 2.0 - Sin(rad) * xx + Cos(rad) * yy;
+    xx := rx;
+    yy := ry;
+  end;
+  x := Round(_views[ind].portx + xx * _views[ind].portw / _views[ind].worldw);
+  y := Round(_views[ind].porty + yy * _views[ind].porth / _views[ind].worldh);
+end;
+
 function GR_Window_Mouse_Get_X: Integer;
 begin
-  Result := g_InputManager.Mouse.MousePos.X;
+  Result := GR_Display_Mouse_Get_X - GR_Window_Get_X;
 end;
 
 function GR_Window_Mouse_Get_Y: Integer;
 begin
-  Result := g_InputManager.Mouse.MousePos.Y;
+  Result := GR_Display_Mouse_Get_Y - GR_Window_Get_Y;
 end;
 
 procedure GR_Window_Mouse_Set(x, y: Integer);
 begin
-  SDL_WarpMouse(UInt16(x + g_Screen^.clip_rect.x), UInt16(y + g_Screen^.clip_rect.y));
+  GR_Display_Mouse_Set(x + GR_Window_Get_X, y + GR_Window_Get_Y);
 end;
 
 procedure GR_Window_Region_Mouse_Set(x, y: Integer);
 var
   sc: Real;
-  mx, my: Integer;
+  cw, ch, mx, my: Integer;
 begin
+  cw := Max(1, GR_Window_Get_Width);
+  ch := Max(1, GR_Window_Get_Height);
   sc := Wind_RegionScale;
   if sc = 0.0 then
   begin
-    mx := Round((x * Wind_RegionWidth) / g_Screen^.w) + g_Screen^.clip_rect.x;
-    my := Round((y * Wind_RegionHeight) / g_Screen^.h) + g_Screen^.clip_rect.y;
-    SDL_WarpMouse(UInt16(mx), UInt16(my));
+    mx := Round((x * cw) / Max(1, Wind_RegionWidth)) + GR_Window_Get_X;
+    my := Round((y * ch) / Max(1, Wind_RegionHeight)) + GR_Window_Get_Y;
+    GR_Display_Mouse_Set(mx, my);
     Exit;
   end;
   if sc < 0.0 then
-    sc := Min(g_Screen^.clip_rect.w / Wind_RegionWidth, g_Screen^.clip_rect.h / Wind_RegionHeight);
-  mx := Round(x * sc) + (g_Screen^.w div 2) - (Round(Wind_RegionWidth * sc) div 2) + g_Screen^.clip_rect.x;
-  my := Round(y * sc) + (g_Screen^.h div 2) - (Round(Wind_RegionHeight * sc) div 2) + g_Screen^.clip_rect.y;
-  SDL_WarpMouse(UInt16(mx), UInt16(my));
+    sc := Min(cw / Max(1, Wind_RegionWidth), ch / Max(1, Wind_RegionHeight));
+  mx := Round(x * sc) + (cw div 2) - (Round(Wind_RegionWidth * sc) div 2) + GR_Window_Get_X;
+  my := Round(y * sc) + (ch div 2) - (Round(Wind_RegionHeight * sc) div 2) + GR_Window_Get_Y;
+  GR_Display_Mouse_Set(mx, my);
 end;
 
 procedure GR_Window_Views_Convert(x, y: Integer; var vx, vy: Integer);
@@ -502,7 +736,7 @@ begin
         GR_Window_View_Convert(i, x, y, vx, vy);
         if (vx >= _views[i].worldx) and (vx < _views[i].worldx + _views[i].worldw) and
            (vy >= _views[i].worldy) and (vy < _views[i].worldy + _views[i].worldh) then
-          Break;
+          Exit;
       end;
     end;
   end
@@ -512,70 +746,53 @@ end;
 
 function GR_Window_View_Mouse_Get_X(ind: Integer): Integer;
 var
-  mx, my, vx, vy: Integer;
+  vx, vy: Integer;
 begin
-  mx := g_InputManager.Mouse.MousePos.X;
-  my := g_InputManager.Mouse.MousePos.Y;
-  GR_Window_View_Convert(ind, mx, my, vx, vy);
+  vx := 0;
+  vy := 0;
+  GR_Window_View_Convert(ind, GR_Display_Mouse_Get_X, GR_Display_Mouse_Get_Y, vx, vy);
   Result := vx;
 end;
 
 function GR_Window_View_Mouse_Get_Y(ind: Integer): Integer;
 var
-  mx, my, vx, vy: Integer;
+  vx, vy: Integer;
 begin
-  mx := g_InputManager.Mouse.MousePos.X;
-  my := g_InputManager.Mouse.MousePos.Y;
-  GR_Window_View_Convert(ind, mx, my, vx, vy);
+  vx := 0;
+  vy := 0;
+  GR_Window_View_Convert(ind, GR_Display_Mouse_Get_X, GR_Display_Mouse_Get_Y, vx, vy);
   Result := vy;
 end;
 
 procedure GR_Window_View_Mouse_Set(ind, x, y: Integer);
 var
-  xx, yy, rx, ry, rad: Real;
+  rx, ry: Integer;
 begin
-  if (ind < 0) or (ind >= 32) then
-    Exit;
-  if not _views[ind].def then
+  if (ind < 0) or (ind >= 32) or (not _views[ind].def) then
     Exit;
   if (_views[ind].worldw = 0.0) or (_views[ind].worldh = 0.0) then
     Exit;
-
-  xx := (x - _views[ind].worldx) * _views[ind].portw / _views[ind].worldw;
-  yy := (y - _views[ind].worldy) * _views[ind].porth / _views[ind].worldh;
-  if Abs(_views[ind].worldangle) >= 0.01 then
-  begin
-    xx := xx - _views[ind].portw / 2.0;
-    yy := yy - _views[ind].porth / 2.0;
-    rad := _views[ind].worldangle * Pi / 180.0;
-    rx := _views[ind].portx + _views[ind].portw / 2.0 + Cos(rad) * xx + Sin(rad) * yy;
-    ry := _views[ind].porty + _views[ind].porth / 2.0 - Sin(rad) * xx + Cos(rad) * yy;
-  end
-  else
-  begin
-    rx := xx + _views[ind].portx;
-    ry := yy + _views[ind].porty;
-  end;
-  GR_Window_Region_Mouse_Set(Round(rx), Round(ry));
+  GR_Window_View_Convert_Back(ind, x, y, rx, ry);
+  GR_Window_Region_Mouse_Set(rx, ry);
 end;
 
 function GR_Window_Views_Mouse_Get_X: Integer;
 var
-  mx, my, vx, vy: Integer;
+  vx, vy: Integer;
 begin
-  mx := g_InputManager.Mouse.MousePos.X;
-  my := g_InputManager.Mouse.MousePos.Y;
-  GR_Window_Views_Convert(mx, my, vx, vy);
+  vx := 0;
+  vy := 0;
+  GR_Window_Views_Convert(GR_Display_Mouse_Get_X, GR_Display_Mouse_Get_Y, vx, vy);
   Result := vx;
 end;
 
 function GR_Window_Views_Mouse_Get_Y: Integer;
 var
-  mx, my, vx, vy: Integer;
+  vx, vy: Integer;
 begin
-  mx := g_InputManager.Mouse.MousePos.X;
-  my := g_InputManager.Mouse.MousePos.Y;
-  GR_Window_Views_Convert(mx, my, vx, vy);
+  vx := 0;
+  vy := 0;
+  GR_Window_Views_Convert(GR_Display_Mouse_Get_X, GR_Display_Mouse_Get_Y, vx, vy);
   Result := vy;
 end;
 
@@ -598,7 +815,7 @@ begin
     GR_Window_Region_Mouse_Set(x, y);
 end;
 
-initialization
-  GR_View_Undefine_All;
+finalization
+  FreeAndNil(Wind_Callback);
 
 end.

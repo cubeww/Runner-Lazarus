@@ -5,7 +5,7 @@ unit Sound_Class;
 interface
 
 uses
-  SysUtils, Classes, Support_Stream, Support_File, SDLAudioMixer;
+  SysUtils, Classes, Support_Stream, Support_File, Sound_DirectSound;
 
 type
   CSound = class
@@ -15,8 +15,6 @@ type
     s_origname: string;
     s_effects: Integer;
     s_volume: Real;
-    s_fade_step: Real;
-    s_fade_steps: Integer;
     s_pan: Real;
     s_preload: Boolean;
     s_sound: TMemoryStream;
@@ -31,12 +29,13 @@ type
     procedure Prepare;
     procedure Restore;
     procedure Discard;
+    function GetSoundId: Integer;
     destructor Destroy; override;
     procedure Play(loop: Integer);
     procedure Stop;
     function IsPlaying: Boolean;
     procedure SetPan(pan: Real);
-    procedure SetVolume(vol: Real);
+    procedure SetVolume(vol: Real; fadeMs: Integer = 0);
 
     property kind: Integer read s_kind write s_kind;
     property extension: string read s_extension write s_extension;
@@ -54,6 +53,7 @@ implementation
 
 constructor CSound.Create;
 begin
+  inherited Create;
   s_sound := nil;
   s_soundid := -1;
   s_kind := -1;
@@ -62,7 +62,7 @@ end;
 
 procedure CSound.Clear;
 begin
-  Stop;
+  s_kind := -1;
   s_extension := '';
   s_origname := '';
   s_effects := 0;
@@ -70,11 +70,12 @@ begin
   s_pan := 0.0;
   s_preload := True;
   if s_sound <> nil then
+  begin
     s_sound.Free;
-  s_sound := nil;
+    s_sound := nil;
+  end;
   if s_soundid >= 0 then
-    YYSound_Discard(s_soundid);
-  s_kind := -1;
+    DS_Free(s_soundid);
   s_soundid := -1;
   s_fname := '';
 end;
@@ -102,20 +103,14 @@ function CSound.LoadFromFile(fname: string; kind: Integer; preload: Boolean): Bo
 begin
   Result := False;
   Clear;
-  fname := StringReplace(fname, '\', PathDelim, [rfReplaceAll]);
-  fname := ExpandFileName(fname);
   if FileExists(fname) then
   begin
-    s_extension := AnsiLowerCase(ExtractFileExt(fname));
+    s_extension := ExtractFileExt(fname);
     s_origname := ExtractFileName(fname);
     s_sound := TMemoryStream.Create;
-    s_kind := kind;
     s_sound.LoadFromFile(fname);
+    s_kind := kind;
     s_preload := preload;
-    if CompareText(s_extension, '.wav') <> 0 then
-      s_kind := 1
-    else
-      s_kind := 0;
     Prepare;
     Result := True;
   end;
@@ -124,11 +119,7 @@ end;
 procedure CSound.SaveToFile(fname: string);
 begin
   if s_sound <> nil then
-  begin
-    fname := StringReplace(fname, '\', PathDelim, [rfReplaceAll]);
-    fname := ExpandFileName(fname);
     s_sound.SaveToFile(fname);
-  end;
 end;
 
 procedure CSound.Prepare;
@@ -139,27 +130,47 @@ end;
 
 procedure CSound.Restore;
 begin
-  if s_sound <> nil then
+  if s_soundid >= 0 then Exit;
+  if (s_kind >= 0) and (s_kind <> 3) then
   begin
-    if s_fname = '' then
+    if s_sound = nil then Exit;
+    s_soundid := DS_CreateFromMemory(s_sound, s_kind);
+    if s_soundid = -1 then
+      s_kind := 3;
+  end;
+  if s_kind = 3 then
+  begin
+    if s_sound <> nil then
     begin
       s_fname := File_TempFileWithBase(s_origname, s_extension);
-      SaveToFile(s_fname);
+      s_sound.SaveToFile(s_fname);
+      s_sound.Free;
+      s_sound := nil;
     end;
-    if s_soundid = -1 then
-    begin
-      s_soundid := YYSound_Create(PChar(s_fname));
-      YYSound_setVolume(s_soundid, Round(128.0 * s_volume));
-      YYSound_setPanning(s_soundid, Round(128.0 * s_pan));
-    end;
+    if s_fname <> '' then
+      s_soundid := DS_CreateFromFile(s_fname, s_kind);
+  end;
+  if s_soundid >= 0 then
+  begin
+    if s_effects > 0 then
+      DS_SetEffects(s_soundid, s_effects);
+    DS_SetVolume(s_soundid, s_volume, 0);
+    DS_SetPan(s_soundid, s_pan);
   end;
 end;
 
 procedure CSound.Discard;
 begin
   if s_soundid >= 0 then
-    YYSound_Discard(s_soundid);
+    DS_Free(s_soundid);
   s_soundid := -1;
+end;
+
+function CSound.GetSoundId: Integer;
+begin
+  if s_soundid < 0 then
+    Restore;
+  Result := s_soundid;
 end;
 
 destructor CSound.Destroy;
@@ -169,48 +180,45 @@ begin
 end;
 
 procedure CSound.Play(loop: Integer);
+var
+  id: Integer;
 begin
-  if s_soundid < 0 then
-    Restore;
-  if s_soundid >= 0 then
-    YYSound_Play(s_soundid, loop <> 0);
+  id := GetSoundId;
+  if id >= 0 then
+    DS_Play(id, loop <> 0);
 end;
 
 procedure CSound.Stop;
 begin
   if s_soundid >= 0 then
-    YYSound_Stop(s_soundid);
+    DS_Stop(s_soundid);
 end;
 
 function CSound.IsPlaying: Boolean;
 begin
   Result := False;
   if s_soundid >= 0 then
-    Result := YYSound_IsPlaying(s_soundid) <> 0;
+    Result := DS_IsPlaying(s_soundid);
 end;
 
 procedure CSound.SetPan(pan: Real);
+var
+  id: Integer;
 begin
-  if s_soundid >= 0 then
-  begin
-    s_pan := pan;
-    YYSound_setPanning(s_soundid, Round(128.0 * pan));
-  end;
+  s_pan := pan;
+  id := GetSoundId;
+  if id >= 0 then
+    DS_SetPan(id, pan);
 end;
 
-procedure CSound.SetVolume(vol: Real);
+procedure CSound.SetVolume(vol: Real; fadeMs: Integer);
+var
+  id: Integer;
 begin
-  if s_soundid >= 0 then
-  begin
-    s_volume := vol;
-    YYSound_setVolume(s_soundid, Round(128.0 * vol));
-  end;
+  s_volume := vol;
+  id := GetSoundId;
+  if id >= 0 then
+    DS_SetVolume(id, vol, fadeMs);
 end;
-
-initialization
-  YYSound_Init;
-
-finalization
-  YYSound_Quit;
 
 end.

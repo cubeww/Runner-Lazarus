@@ -1,13 +1,45 @@
 unit Graphics_3D_Model;
 
 {$mode delphi}
+{$pointermath on}
 
 interface
 
 uses
-  Graphics;
+  Graphics, Direct3D8, Graphics_3D;
 
 type
+  PVBNode = ^TVBNode;
+  TVBNode = record
+    next: PVBNode;
+    vertCount: Integer;
+    vb: IDirect3DVertexBuffer8;
+  end;
+
+  CGraphicsRecorder = class
+  private
+    fTris: array of D3DVertex;
+    fTriCount: Integer;
+    fLines: array of D3DVertex;
+    fLineCount: Integer;
+    fPoints: array of D3DVertex;
+    fPointCount: Integer;
+    fColour: LongWord;
+    fTriVBs: PVBNode;
+    fLineVBs: PVBNode;
+    fPointVBs: PVBNode;
+    procedure FreeVBList(var head: PVBNode);
+    function BuildVBList(verts: PD3DVertex; count: Integer): PVBNode;
+  public
+    constructor Create;
+    destructor Destroy; override;
+    procedure RecordPrimitive(primType: Integer; count: Integer; verts: PD3DVertex);
+    procedure SetColour(col: LongWord);
+    function GetColour: LongWord;
+    procedure ChangeColour(col: LongWord);
+    procedure Draw(tex: Integer; x, y, z: Single);
+  end;
+
   R3D_Entry = packed record
     kind: Integer;
     v1, v2, v3, v4, v5, v6, v7, v8, v9, v10: Real;
@@ -17,12 +49,14 @@ type
   public
     numb: Integer;
     entries: array of R3D_Entry;
+    recorder: CGraphicsRecorder;
     constructor Create;
     destructor Destroy; override;
     procedure Clear;
     function LoadFromFile(fname: string): Boolean;
     function SaveToFile(fname: string): Boolean;
     procedure AddEntry(kind: Integer; v1, v2, v3, v4, v5, v6, v7, v8, v9, v10: Real);
+    procedure BuildRecorder;
     procedure Draw(x, y, z: Double; tex: Integer);
   end;
 
@@ -58,12 +92,314 @@ procedure GR_3DM_Floor(ind: Integer; x1, y1, z1, x2, y2, z2, hrepeat, vrepeat: R
 implementation
 
 uses
-  SysUtils, Graphics_3D;
+  Windows, SysUtils, Graphics_Direct3D, Graphics_Texture, Graphics_Draw;
+
+{ CGraphicsRecorder }
+
+constructor CGraphicsRecorder.Create;
+begin
+  inherited Create;
+  fTriCount := 0;
+  fLineCount := 0;
+  fPointCount := 0;
+  fColour := $FFFFFFFE;
+  fTriVBs := nil;
+  fLineVBs := nil;
+  fPointVBs := nil;
+end;
+
+destructor CGraphicsRecorder.Destroy;
+begin
+  FreeVBList(fTriVBs);
+  FreeVBList(fLineVBs);
+  FreeVBList(fPointVBs);
+  SetLength(fTris, 0);
+  SetLength(fLines, 0);
+  SetLength(fPoints, 0);
+  inherited Destroy;
+end;
+
+procedure CGraphicsRecorder.FreeVBList(var head: PVBNode);
+var
+  cur, nxt: PVBNode;
+begin
+  cur := head;
+  while cur <> nil do
+  begin
+    nxt := cur^.next;
+    cur^.vb := nil;
+    Dispose(cur);
+    cur := nxt;
+  end;
+  head := nil;
+end;
+
+function CGraphicsRecorder.BuildVBList(verts: PD3DVertex; count: Integer): PVBNode;
+var
+  head, tail, node: PVBNode;
+  rem, chunk, maxVerts: Integer;
+  pData: Pointer;
+  src: PByte;
+begin
+  Result := nil;
+  if (GR_D3D_Device = nil) or (verts = nil) or (count <= 0) then Exit;
+  maxVerts := Integer(GR_D3D_MaxPrimitiveCount) * 3;
+  if maxVerts < 3000 then maxVerts := 3000;
+  head := nil;
+  tail := nil;
+  rem := count;
+  src := PByte(verts);
+  while rem > 0 do
+  begin
+    chunk := rem;
+    if chunk > maxVerts then chunk := maxVerts;
+    New(node);
+    node^.next := nil;
+    node^.vertCount := chunk;
+    node^.vb := nil;
+    if Failed(GR_D3D_Device.CreateVertexBuffer(UINT(chunk * SizeOf(D3DVertex)),
+      D3DUSAGE_WRITEONLY, D3DFVF_3DVERTEX, D3DPOOL_MANAGED, node^.vb)) then
+    begin
+      Dispose(node);
+      FreeVBList(head);
+      Exit;
+    end;
+    pData := nil;
+    if Failed(node^.vb.Lock(0, UINT(chunk * SizeOf(D3DVertex)), pData, D3DLOCK_DISCARD)) or (pData = nil) then
+    begin
+      node^.vb := nil;
+      Dispose(node);
+      FreeVBList(head);
+      Exit;
+    end;
+    Move(src^, pData^, chunk * SizeOf(D3DVertex));
+    node^.vb.Unlock;
+    if head = nil then head := node else tail^.next := node;
+    tail := node;
+    Inc(src, chunk * SizeOf(D3DVertex));
+    Dec(rem, chunk);
+  end;
+  Result := head;
+end;
+
+procedure CGraphicsRecorder.RecordPrimitive(primType: Integer; count: Integer; verts: PD3DVertex);
+var
+  i, base, need, cap: Integer;
+  flip: Boolean;
+begin
+  if (verts = nil) or (count <= 0) then Exit;
+  case primType of
+    D3DPT_POINTLIST:
+      begin
+        need := fPointCount + count;
+        if Length(fPoints) < need then
+        begin
+          cap := Length(fPoints);
+          if cap = 0 then cap := count;
+          while cap < need do cap := cap * 2;
+          SetLength(fPoints, cap);
+        end;
+        Move(verts^, fPoints[fPointCount], count * SizeOf(D3DVertex));
+        Inc(fPointCount, count);
+      end;
+    D3DPT_LINELIST:
+      begin
+        need := fLineCount + count;
+        if Length(fLines) < need then
+        begin
+          cap := Length(fLines);
+          if cap = 0 then cap := count;
+          while cap < need do cap := cap * 2;
+          SetLength(fLines, cap);
+        end;
+        Move(verts^, fLines[fLineCount], count * SizeOf(D3DVertex));
+        Inc(fLineCount, count);
+      end;
+    D3DPT_LINESTRIP:
+      if count >= 2 then
+      begin
+        base := fLineCount;
+        need := fLineCount + 2 * (count - 1);
+        if Length(fLines) < need then
+        begin
+          cap := Length(fLines);
+          if cap = 0 then cap := need;
+          while cap < need do cap := cap * 2;
+          SetLength(fLines, cap);
+        end;
+        for i := 0 to count - 2 do
+        begin
+          fLines[base + i * 2] := verts[i];
+          fLines[base + i * 2 + 1] := verts[i + 1];
+        end;
+        fLineCount := need;
+      end;
+    D3DPT_TRIANGLELIST:
+      begin
+        need := fTriCount + count;
+        if Length(fTris) < need then
+        begin
+          cap := Length(fTris);
+          if cap = 0 then cap := count;
+          while cap < need do cap := cap * 2;
+          SetLength(fTris, cap);
+        end;
+        Move(verts^, fTris[fTriCount], count * SizeOf(D3DVertex));
+        Inc(fTriCount, count);
+      end;
+    D3DPT_TRIANGLESTRIP:
+      if count >= 3 then
+      begin
+        base := fTriCount;
+        need := fTriCount + 3 * (count - 2);
+        if Length(fTris) < need then
+        begin
+          cap := Length(fTris);
+          if cap = 0 then cap := need;
+          while cap < need do cap := cap * 2;
+          SetLength(fTris, cap);
+        end;
+        flip := False;
+        for i := 0 to count - 3 do
+        begin
+          if flip then
+          begin
+            fTris[base + i * 3] := verts[i + 1];
+            fTris[base + i * 3 + 1] := verts[i];
+            fTris[base + i * 3 + 2] := verts[i + 2];
+          end
+          else
+          begin
+            fTris[base + i * 3] := verts[i];
+            fTris[base + i * 3 + 1] := verts[i + 1];
+            fTris[base + i * 3 + 2] := verts[i + 2];
+          end;
+          flip := not flip;
+        end;
+        fTriCount := need;
+      end;
+    D3DPT_TRIANGLEFAN:
+      if count >= 3 then
+      begin
+        base := fTriCount;
+        need := fTriCount + 3 * (count - 2);
+        if Length(fTris) < need then
+        begin
+          cap := Length(fTris);
+          if cap = 0 then cap := need;
+          while cap < need do cap := cap * 2;
+          SetLength(fTris, cap);
+        end;
+        for i := 0 to count - 3 do
+        begin
+          fTris[base + i * 3] := verts[0];
+          fTris[base + i * 3 + 1] := verts[i + 1];
+          fTris[base + i * 3 + 2] := verts[i + 2];
+        end;
+        fTriCount := need;
+      end;
+  end;
+end;
+
+procedure CGraphicsRecorder.SetColour(col: LongWord);
+begin
+  fColour := col and $FFFFFFFE;
+end;
+
+function CGraphicsRecorder.GetColour: LongWord;
+begin
+  Result := fColour;
+end;
+
+procedure CGraphicsRecorder.ChangeColour(col: LongWord);
+var
+  newCol: LongWord;
+  i: Integer;
+begin
+  if (fColour and 1) = 1 then Exit;
+  newCol := col and $FFFFFFFE;
+  if newCol = fColour then Exit;
+  for i := 0 to fTriCount - 1 do
+    if fTris[i].col = fColour then
+      fTris[i].col := newCol;
+  for i := 0 to fLineCount - 1 do
+    if fLines[i].col = fColour then
+      fLines[i].col := newCol;
+  for i := 0 to fPointCount - 1 do
+    if fPoints[i].col = fColour then
+      fPoints[i].col := newCol;
+  FreeVBList(fTriVBs);
+  FreeVBList(fLineVBs);
+  FreeVBList(fPointVBs);
+  SetColour(newCol);
+end;
+
+procedure CGraphicsRecorder.Draw(tex: Integer; x, y, z: Single);
+var
+  oldWorld, transMat, newWorld: TD3DMatrix;
+  node: PVBNode;
+begin
+  if GR_D3D_Device = nil then Exit;
+  D3DXMatrixIdentity(oldWorld);
+  GR_D3D_Device.GetTransform(D3DTS_WORLD, oldWorld);
+  D3DXMatrixTranslation(transMat, x, y, z);
+  D3DXMatrixMultiply(newWorld, transMat, oldWorld);
+  GR_D3D_Device.SetTransform(D3DTS_WORLD, newWorld);
+  GR_Texture_Set(tex);
+  GR_D3D_Device.SetVertexShader(D3DFVF_3DVERTEX);
+
+  if fTriCount > 0 then
+  begin
+    if fTriVBs = nil then
+    begin
+      SetLength(fTris, fTriCount);
+      fTriVBs := BuildVBList(@fTris[0], fTriCount);
+    end;
+    node := fTriVBs;
+    while node <> nil do
+    begin
+      GR_D3D_Device.SetStreamSource(0, node^.vb, SizeOf(D3DVertex));
+      GR_D3D_Device.DrawPrimitive(D3DPT_TRIANGLELIST, 0, DWORD(node^.vertCount div 3));
+      node := node^.next;
+    end;
+  end;
+
+  if fLineCount > 0 then
+  begin
+    if fLineVBs = nil then
+      fLineVBs := BuildVBList(@fLines[0], fLineCount);
+    node := fLineVBs;
+    while node <> nil do
+    begin
+      GR_D3D_Device.SetStreamSource(0, node^.vb, SizeOf(D3DVertex));
+      GR_D3D_Device.DrawPrimitive(D3DPT_LINELIST, 0, DWORD(node^.vertCount div 2));
+      node := node^.next;
+    end;
+  end;
+
+  if fPointCount > 0 then
+  begin
+    if fPointVBs = nil then
+      fPointVBs := BuildVBList(@fPoints[0], fPointCount);
+    node := fPointVBs;
+    while node <> nil do
+    begin
+      GR_D3D_Device.SetStreamSource(0, node^.vb, SizeOf(D3DVertex));
+      GR_D3D_Device.DrawPrimitive(D3DPT_POINTLIST, 0, DWORD(node^.vertCount));
+      node := node^.next;
+    end;
+  end;
+
+  GR_Texture_Set(-1);
+  GR_D3D_Device.SetTransform(D3DTS_WORLD, oldWorld);
+end;
 
 { C3D_Model }
 
 constructor C3D_Model.Create;
 begin
+  inherited Create;
+  recorder := nil;
   Clear;
 end;
 
@@ -77,6 +413,7 @@ procedure C3D_Model.Clear;
 begin
   numb := 0;
   SetLength(entries, 0);
+  FreeAndNil(recorder);
 end;
 
 function C3D_Model.LoadFromFile(fname: string): Boolean;
@@ -86,8 +423,6 @@ var
 begin
   Result := False;
   Clear;
-  fname := StringReplace(fname, '\', '/', [rfReplaceAll]);
-  fname := ExpandFileName(fname);
   try
     AssignFile(f, fname);
     Reset(f);
@@ -127,8 +462,6 @@ var
   i: Integer;
 begin
   Result := False;
-  fname := StringReplace(fname, '\', '/', [rfReplaceAll]);
-  fname := ExpandFileName(fname);
   try
     AssignFile(f, fname);
     Rewrite(f);
@@ -158,6 +491,7 @@ end;
 
 procedure C3D_Model.AddEntry(kind: Integer; v1, v2, v3, v4, v5, v6, v7, v8, v9, v10: Real);
 begin
+  FreeAndNil(recorder);
   if Length(entries) <= numb then
     SetLength(entries, numb + 32);
   entries[numb].kind := kind;
@@ -174,52 +508,71 @@ begin
   Inc(numb);
 end;
 
-procedure C3D_Model.Draw(x, y, z: Double; tex: Integer);
+procedure C3D_Model.BuildRecorder;
 var
   i: Integer;
+  oldProc: T3DRecorderCallback;
 begin
-  for i := 0 to numb - 1 do
-  begin
-    case entries[i].kind of
-      0: GR_3D_Primitive_Begin(Round(entries[i].v1), tex);
-      1: GR_3D_Primitive_End;
-      { Faithful 1:1 with original YoYo70 binary: case 2 omits + z }
-      2: GR_3D_Vertex(entries[i].v1 + x, entries[i].v2 + y, entries[i].v3);
-      3: GR_3D_Vertex_Color(entries[i].v1 + x, entries[i].v2 + y, entries[i].v3 + z,
-           TColor(Round(entries[i].v4)), entries[i].v5);
-      4: GR_3D_Vertex_Texture(entries[i].v1 + x, entries[i].v2 + y, entries[i].v3 + z,
-           entries[i].v4, entries[i].v5);
-      5: GR_3D_Vertex_Texture_Color(entries[i].v1 + x, entries[i].v2 + y, entries[i].v3 + z,
-           entries[i].v4, entries[i].v5, TColor(Round(entries[i].v6)), entries[i].v7);
-      6: GR_3D_Vertex_N(entries[i].v1 + x, entries[i].v2 + y, entries[i].v3 + z,
-           entries[i].v4, entries[i].v5, entries[i].v6);
-      7: GR_3D_Vertex_N_Color(entries[i].v1 + x, entries[i].v2 + y, entries[i].v3 + z,
-           entries[i].v4, entries[i].v5, entries[i].v6, TColor(Round(entries[i].v7)), entries[i].v8);
-      8: GR_3D_Vertex_N_Texture(entries[i].v1 + x, entries[i].v2 + y, entries[i].v3 + z,
-           entries[i].v4, entries[i].v5, entries[i].v6, entries[i].v7, entries[i].v8);
-      9: GR_3D_Vertex_N_Texture_Color(entries[i].v1 + x, entries[i].v2 + y, entries[i].v3 + z,
-           entries[i].v4, entries[i].v5, entries[i].v6, entries[i].v7, entries[i].v8,
-           TColor(Round(entries[i].v9)), entries[i].v10);
-      10: GR_3D_Draw_Block(entries[i].v1 + x, entries[i].v2 + y, entries[i].v3 + z,
-            entries[i].v4 + x, entries[i].v5 + y, entries[i].v6 + z, tex,
-            entries[i].v7, entries[i].v8);
-      11: GR_3D_Draw_Cylinder(entries[i].v1 + x, entries[i].v2 + y, entries[i].v3 + z,
-            entries[i].v4 + x, entries[i].v5 + y, entries[i].v6 + z, tex,
-            entries[i].v7, entries[i].v8, entries[i].v9 >= 0.5, Round(entries[i].v10));
-      12: GR_3D_Draw_Cone(entries[i].v1 + x, entries[i].v2 + y, entries[i].v3 + z,
-            entries[i].v4 + x, entries[i].v5 + y, entries[i].v6 + z, tex,
-            entries[i].v7, entries[i].v8, entries[i].v9 >= 0.5, Round(entries[i].v10));
-      13: GR_3D_Draw_Ellipsoid(entries[i].v1 + x, entries[i].v2 + y, entries[i].v3 + z,
-            entries[i].v4 + x, entries[i].v5 + y, entries[i].v6 + z, tex,
-            entries[i].v7, entries[i].v8, Round(entries[i].v9));
-      14: GR_3D_Draw_Wall(entries[i].v1 + x, entries[i].v2 + y, entries[i].v3 + z,
-            entries[i].v4 + x, entries[i].v5 + y, entries[i].v6 + z, tex,
-            entries[i].v7, entries[i].v8);
-      15: GR_3D_Draw_Floor(entries[i].v1 + x, entries[i].v2 + y, entries[i].v3 + z,
-            entries[i].v4 + x, entries[i].v5 + y, entries[i].v6 + z, tex,
-            entries[i].v7, entries[i].v8);
+  FreeAndNil(recorder);
+  recorder := CGraphicsRecorder.Create;
+  recorder.SetColour(GR_Draw_Get_D3DColor);
+  oldProc := GR_3D_RecorderProc;
+  GR_3D_RecorderProc := recorder.RecordPrimitive;
+  try
+    for i := 0 to numb - 1 do
+    begin
+      case entries[i].kind of
+        0: GR_3D_Primitive_Begin(Round(entries[i].v1), -1);
+        1: GR_3D_Primitive_End;
+        2: GR_3D_Vertex(entries[i].v1, entries[i].v2, entries[i].v3);
+        3: GR_3D_Vertex_Color(entries[i].v1, entries[i].v2, entries[i].v3,
+             TColor(Round(entries[i].v4)), entries[i].v5);
+        4: GR_3D_Vertex_Texture(entries[i].v1, entries[i].v2, entries[i].v3,
+             entries[i].v4, entries[i].v5);
+        5: GR_3D_Vertex_Texture_Color(entries[i].v1, entries[i].v2, entries[i].v3,
+             entries[i].v4, entries[i].v5, TColor(Round(entries[i].v6)), entries[i].v7);
+        6: GR_3D_Vertex_N(entries[i].v1, entries[i].v2, entries[i].v3,
+             entries[i].v4, entries[i].v5, entries[i].v6);
+        7: GR_3D_Vertex_N_Color(entries[i].v1, entries[i].v2, entries[i].v3,
+             entries[i].v4, entries[i].v5, entries[i].v6, TColor(Round(entries[i].v7)), entries[i].v8);
+        8: GR_3D_Vertex_N_Texture(entries[i].v1, entries[i].v2, entries[i].v3,
+             entries[i].v4, entries[i].v5, entries[i].v6, entries[i].v7, entries[i].v8);
+        9: GR_3D_Vertex_N_Texture_Color(entries[i].v1, entries[i].v2, entries[i].v3,
+             entries[i].v4, entries[i].v5, entries[i].v6, entries[i].v7, entries[i].v8,
+             TColor(Round(entries[i].v9)), entries[i].v10);
+        10: GR_3D_Draw_Block(entries[i].v1, entries[i].v2, entries[i].v3,
+              entries[i].v4, entries[i].v5, entries[i].v6, -1,
+              entries[i].v7, entries[i].v8);
+        11: GR_3D_Draw_Cylinder(entries[i].v1, entries[i].v2, entries[i].v3,
+              entries[i].v4, entries[i].v5, entries[i].v6, -1,
+              entries[i].v7, entries[i].v8, entries[i].v9 >= 0.5, Round(entries[i].v10));
+        12: GR_3D_Draw_Cone(entries[i].v1, entries[i].v2, entries[i].v3,
+              entries[i].v4, entries[i].v5, entries[i].v6, -1,
+              entries[i].v7, entries[i].v8, entries[i].v9 >= 0.5, Round(entries[i].v10));
+        13: GR_3D_Draw_Ellipsoid(entries[i].v1, entries[i].v2, entries[i].v3,
+              entries[i].v4, entries[i].v5, entries[i].v6, -1,
+              entries[i].v7, entries[i].v8, Round(entries[i].v9));
+        14: GR_3D_Draw_Wall(entries[i].v1, entries[i].v2, entries[i].v3,
+              entries[i].v4, entries[i].v5, entries[i].v6, -1,
+              entries[i].v7, entries[i].v8);
+        15: GR_3D_Draw_Floor(entries[i].v1, entries[i].v2, entries[i].v3,
+              entries[i].v4, entries[i].v5, entries[i].v6, -1,
+              entries[i].v7, entries[i].v8);
+      end;
     end;
+  finally
+    GR_3D_RecorderProc := oldProc;
   end;
+end;
+
+procedure C3D_Model.Draw(x, y, z: Double; tex: Integer);
+begin
+  if numb <= 0 then Exit;
+  if recorder = nil then
+    BuildRecorder
+  else if (GR_Draw_Get_D3DColor and $FFFFFFFE) <> recorder.GetColour then
+    recorder.ChangeColour(GR_Draw_Get_D3DColor);
+  recorder.Draw(tex, x, y, z);
 end;
 
 { Global model management functions }
@@ -348,13 +701,23 @@ end;
 procedure GR_3DM_Cylinder(ind: Integer; x1, y1, z1, x2, y2, z2, hrepeat, vrepeat: Real; closed: Boolean; steps: Integer);
 begin
   if (ind >= 0) and (ind < ModelNumb) and (TheModels[ind] <> nil) then
-    TheModels[ind].AddEntry(11, x1, y1, z1, x2, y2, z2, hrepeat, vrepeat, Ord(closed), steps);
+  begin
+    if closed then
+      TheModels[ind].AddEntry(11, x1, y1, z1, x2, y2, z2, hrepeat, vrepeat, 1.0, steps)
+    else
+      TheModels[ind].AddEntry(11, x1, y1, z1, x2, y2, z2, hrepeat, vrepeat, 0.0, steps);
+  end;
 end;
 
 procedure GR_3DM_Cone(ind: Integer; x1, y1, z1, x2, y2, z2, hrepeat, vrepeat: Real; closed: Boolean; steps: Integer);
 begin
   if (ind >= 0) and (ind < ModelNumb) and (TheModels[ind] <> nil) then
-    TheModels[ind].AddEntry(12, x1, y1, z1, x2, y2, z2, hrepeat, vrepeat, Ord(closed), steps);
+  begin
+    if closed then
+      TheModels[ind].AddEntry(12, x1, y1, z1, x2, y2, z2, hrepeat, vrepeat, 1.0, steps)
+    else
+      TheModels[ind].AddEntry(12, x1, y1, z1, x2, y2, z2, hrepeat, vrepeat, 0.0, steps);
+  end;
 end;
 
 procedure GR_3DM_Ellipsoid(ind: Integer; x1, y1, z1, x2, y2, z2, hrepeat, vrepeat: Real; steps: Integer);

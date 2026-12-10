@@ -6,7 +6,7 @@ unit Graphics_Bitmap32;
 interface
 
 uses
-  SysUtils, Classes, Types, Math, Graphics, GraphType, IntfGraphics, FPimage, sdl,
+  SysUtils, Classes, Types, Math, Graphics, GraphType, IntfGraphics, FPimage,
   Support_Stream, GIFReader;
 
 type
@@ -19,7 +19,6 @@ type
     width: Integer;
     height: Integer;
     bits: PDWordArray;
-    surface: PSDL_Surface;
     constructor Create;
     constructor CreateFromStream(str: CStream);
     constructor CreateDuplicate(bmp: CBitmap32);
@@ -89,7 +88,6 @@ begin
   width := 0;
   height := 0;
   bits := nil;
-  surface := nil;
 end;
 
 constructor CBitmap32.CreateFromStream(str: CStream);
@@ -102,7 +100,6 @@ begin
   width := 0;
   height := 0;
   bits := nil;
-  surface := nil;
   ver := str.ReadInteger;
   if ver = 800 then
   begin
@@ -135,7 +132,6 @@ var
 begin
   inherited Create;
   exist := (bmp <> nil) and bmp.exist;
-  surface := nil;
   bits := nil;
   if exist then
   begin
@@ -160,7 +156,6 @@ begin
   inherited Create;
   exist := (bmp <> nil) and bmp.exist and (w > 0) and (h > 0) and
            (x >= 0) and (y >= 0) and (x + w <= bmp.width) and (y + h <= bmp.height);
-  surface := nil;
   bits := nil;
   if exist then
   begin
@@ -185,7 +180,6 @@ var
 begin
   inherited Create;
   exist := False;
-  surface := nil;
   bits := nil;
   width := w;
   height := h;
@@ -209,7 +203,6 @@ var
 begin
   inherited Create;
   exist := False;
-  surface := nil;
   bits := nil;
   width := w;
   height := h;
@@ -256,7 +249,6 @@ begin
   width := 0;
   height := 0;
   bits := nil;
-  surface := nil;
   if not FileExists(fname) then Exit;
 
   pic := TPicture.Create;
@@ -325,7 +317,6 @@ begin
   width := 0;
   height := 0;
   bits := nil;
-  surface := nil;
   if gr = nil then Exit;
   bmp := TBitmap.Create;
   if alpha then
@@ -352,7 +343,6 @@ var
   tmp: TBitmap;
 begin
   exist := False;
-  surface := nil;
   bits := nil;
   if bmp = nil then Exit;
   if bmp.PixelFormat = pf24bit then
@@ -376,7 +366,6 @@ var
   i, j: Integer;
 begin
   exist := False;
-  surface := nil;
   bits := nil;
   if (bmp = nil) or (bmp.PixelFormat <> pf24bit) then Exit;
   exist := True;
@@ -427,7 +416,6 @@ var
   c: TFColorA;
 begin
   exist := False;
-  surface := nil;
   bits := nil;
   if gif = nil then Exit;
   exist := True;
@@ -463,7 +451,6 @@ var
   i, j: Integer;
 begin
   exist := False;
-  surface := nil;
   bits := nil;
   if bmp = nil then Exit;
   exist := True;
@@ -755,8 +742,6 @@ begin
   begin
     if bits <> nil then
       FreeMem(bits);
-    if surface <> nil then
-      SDL_FreeSurface(surface);
   end;
   inherited Destroy;
 end;

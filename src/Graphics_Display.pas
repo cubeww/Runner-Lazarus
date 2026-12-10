@@ -21,36 +21,105 @@ procedure GR_Display_Mouse_Set(x, y: Integer);
 implementation
 
 uses
-  Classes, Types, sdl, Run_Global, Graphics_SDL;
+  Windows, Classes, Types, Forms, Controls;
+
+const
+  ENUM_CURRENT_SETTINGS_VAL = DWORD($FFFFFFFF);
 
 function GR_Display_Get_Width: Integer;
 begin
-  Result := g_Resolution_Width;
+  if Screen <> nil then
+    Result := Screen.Width
+  else
+    Result := GetSystemMetrics(SM_CXSCREEN);
 end;
 
 function GR_Display_Get_Height: Integer;
 begin
-  Result := g_Resolution_Height;
+  if Screen <> nil then
+    Result := Screen.Height
+  else
+    Result := GetSystemMetrics(SM_CYSCREEN);
 end;
 
 function GR_Display_Get_Frequency: Integer;
+var
+  dm: TDeviceModeW;
 begin
-  Result := 0;
+  FillChar(dm, SizeOf(dm), 0);
+  dm.dmSize := SizeOf(dm);
+  EnumDisplaySettingsW(nil, ENUM_CURRENT_SETTINGS_VAL, dm);
+  Result := Integer(dm.dmDisplayFrequency);
 end;
 
 function GR_Display_Get_ColorDepth: Integer;
+var
+  dm: TDeviceModeW;
 begin
-  Result := g_VideoInfo^.vfmt^.BitsPerPixel;
+  FillChar(dm, SizeOf(dm), 0);
+  dm.dmSize := SizeOf(dm);
+  EnumDisplaySettingsW(nil, ENUM_CURRENT_SETTINGS_VAL, dm);
+  Result := Integer(dm.dmBitsPerPel);
 end;
 
 function GR_Display_Test_All(w, h, freq, coldepth: Integer): Boolean;
+var
+  dm: TDeviceModeW;
 begin
-  Result := True;
+  FillChar(dm, SizeOf(dm), 0);
+  dm.dmSize := SizeOf(dm);
+  dm.dmFields := 0;
+  if w > 0 then
+  begin
+    dm.dmFields := dm.dmFields or DM_PELSWIDTH;
+    dm.dmPelsWidth := DWORD(w);
+  end;
+  if h > 0 then
+  begin
+    dm.dmFields := dm.dmFields or DM_PELSHEIGHT;
+    dm.dmPelsHeight := DWORD(h);
+  end;
+  if coldepth > 0 then
+  begin
+    dm.dmFields := dm.dmFields or DM_BITSPERPEL;
+    dm.dmBitsPerPel := DWORD(coldepth);
+  end;
+  if freq > 0 then
+  begin
+    dm.dmFields := dm.dmFields or DM_DISPLAYFREQUENCY;
+    dm.dmDisplayFrequency := DWORD(freq);
+  end;
+  Result := ChangeDisplaySettingsW(dm, CDS_TEST) = DISP_CHANGE_SUCCESSFUL;
 end;
 
 function GR_Display_Set_All(w, h, freq, coldepth: Integer): Boolean;
+var
+  dm: TDeviceModeW;
 begin
-  Result := Graphics_Set_Screen_SDL(w, h, coldepth, False);
+  FillChar(dm, SizeOf(dm), 0);
+  dm.dmSize := SizeOf(dm);
+  dm.dmFields := 0;
+  if w > 0 then
+  begin
+    dm.dmFields := dm.dmFields or DM_PELSWIDTH;
+    dm.dmPelsWidth := DWORD(w);
+  end;
+  if h > 0 then
+  begin
+    dm.dmFields := dm.dmFields or DM_PELSHEIGHT;
+    dm.dmPelsHeight := DWORD(h);
+  end;
+  if coldepth > 0 then
+  begin
+    dm.dmFields := dm.dmFields or DM_BITSPERPEL;
+    dm.dmBitsPerPel := DWORD(coldepth);
+  end;
+  if freq > 0 then
+  begin
+    dm.dmFields := dm.dmFields or DM_DISPLAYFREQUENCY;
+    dm.dmDisplayFrequency := DWORD(freq);
+  end;
+  Result := ChangeDisplaySettingsW(dm, 0) = DISP_CHANGE_SUCCESSFUL;
 end;
 
 function GR_Display_Set_Size(w, h: Integer): Boolean;
@@ -70,21 +139,34 @@ end;
 
 procedure GR_Display_Reset;
 begin
+  ChangeDisplaySettingsW(PDeviceModeW(nil)^, 0);
 end;
 
 function GR_Display_Mouse_Get_X: Integer;
+var
+  pt: TPoint;
 begin
-  Result := g_InputManager.Mouse.MousePos.X;
+  pt.X := 0;
+  pt.Y := 0;
+  GetCursorPos(pt);
+  Result := pt.X;
 end;
 
 function GR_Display_Mouse_Get_Y: Integer;
+var
+  pt: TPoint;
 begin
-  Result := g_InputManager.Mouse.MousePos.Y;
+  pt.X := 0;
+  pt.Y := 0;
+  GetCursorPos(pt);
+  Result := pt.Y;
 end;
 
 procedure GR_Display_Mouse_Set(x, y: Integer);
 begin
-  g_InputManager.Mouse.MousePos := Point(x - g_Screen^.clip_rect.x, y - g_Screen^.clip_rect.y);
+  SetCursorPos(x, y);
+  if Mouse <> nil then
+    Mouse.CursorPos := Point(x, y);
 end;
 
 finalization

@@ -9,10 +9,16 @@ procedure InitSoundFunctions;
 implementation
 
 uses
-  SysUtils,
-  {$IFDEF WINDOWS}MMSystem,{$ENDIF}
-  Code_Main, Code_Function, Instance_Class,
-  Sound_Class, Sound_Main, SDLAudioMixer, Support_CD;
+  SysUtils, MMSystem,
+  Code_Main, Code_Function, Code_Error, Instance_Class,
+  Sound_Class, Sound_Main, Sound_DirectSound, Support_CD;
+
+function GetSoundChecked(ind: Integer): CSound;
+begin
+  Result := Sound_Data(ind);
+  if Result = nil then
+    Error_Show_Action('Sound does not exist.', False);
+end;
 
 function F_SoundPlay(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
@@ -20,7 +26,7 @@ var
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
-  snd := Sound_Data(Round(args[0].val));
+  snd := GetSoundChecked(Round(args[0].val));
   if snd <> nil then
     snd.Play(0);
 end;
@@ -31,7 +37,7 @@ var
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
-  snd := Sound_Data(Round(args[0].val));
+  snd := GetSoundChecked(Round(args[0].val));
   if snd <> nil then
     snd.Play(-1);
 end;
@@ -42,7 +48,7 @@ var
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
-  snd := Sound_Data(Round(args[0].val));
+  snd := GetSoundChecked(Round(args[0].val));
   if snd <> nil then
     snd.Stop;
 end;
@@ -51,7 +57,7 @@ function F_SoundStopAll(inst, other: CInstance; numb: Integer; args: array of RV
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
-  YYSound_StopAll;
+  DS_StopAll;
 end;
 
 function F_SoundIsPlaying(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -59,7 +65,7 @@ var
   snd: CSound;
 begin
   Result.kind := VALUE_REAL;
-  snd := Sound_Data(Round(args[0].val));
+  snd := GetSoundChecked(Round(args[0].val));
   if snd <> nil then
     Result.val := Ord(snd.IsPlaying)
   else
@@ -72,25 +78,20 @@ var
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
-  snd := Sound_Data(Round(args[0].val));
+  snd := GetSoundChecked(Round(args[0].val));
   if snd <> nil then
-    snd.SetVolume(args[1].val);
+    snd.SetVolume(args[1].val, 0);
 end;
 
 function F_SoundFade(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
   snd: CSound;
-  diff: Real;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
-  snd := Sound_Data(Round(args[0].val));
+  snd := GetSoundChecked(Round(args[0].val));
   if snd <> nil then
-  begin
-    diff := args[1].val - snd.s_volume;
-    snd.s_fade_steps := Round(args[2].val) div 30;
-    snd.s_fade_step := diff / snd.s_fade_steps;
-  end;
+    snd.SetVolume(args[1].val, Round(args[2].val));
 end;
 
 function F_SoundPan(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -99,7 +100,7 @@ var
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
-  snd := Sound_Data(Round(args[0].val));
+  snd := GetSoundChecked(Round(args[0].val));
   if snd <> nil then
     snd.SetPan(args[1].val);
 end;
@@ -108,103 +109,161 @@ function F_SoundBackgroundTempo(inst, other: CInstance; numb: Integer; args: arr
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  DS_SetBackgroundTempo(args[0].val);
 end;
 
 function F_SoundGlobalVolume(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
-  YYSound_setGlobalVolume(Round(128.0 * args[0].val));
+  DS_SetGlobalVolume(args[0].val);
 end;
 
 function F_SoundSetSearchDirectory(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  DS_SetSearchDirectory(args[0].str);
 end;
 
 function F_SoundEffectSet(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  snd: CSound;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
-  Sound_Data(Round(args[0].val));
+  snd := GetSoundChecked(Round(args[0].val));
+  if snd <> nil then
+  begin
+    snd.s_effects := Round(args[1].val);
+    DS_SetEffects(snd.GetSoundId, snd.s_effects);
+  end;
 end;
 
 function F_SoundEffectChorus(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  snd: CSound;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
-  Sound_Data(Round(args[0].val));
+  snd := GetSoundChecked(Round(args[0].val));
+  if snd <> nil then
+    DS_SetEffectChorus(snd.GetSoundId, args[1].val, args[2].val, args[3].val, args[4].val,
+      Round(args[5].val), args[6].val, Round(args[7].val));
 end;
 
 function F_SoundEffectCompressor(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  snd: CSound;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
-  Sound_Data(Round(args[0].val));
+  snd := GetSoundChecked(Round(args[0].val));
+  if snd <> nil then
+    DS_SetEffectCompressor(snd.GetSoundId, args[1].val, args[2].val, args[3].val,
+      args[4].val, args[5].val, args[6].val);
 end;
 
 function F_SoundEffectEcho(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  snd: CSound;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
-  Sound_Data(Round(args[0].val));
+  snd := GetSoundChecked(Round(args[0].val));
+  if snd <> nil then
+    DS_SetEffectEcho(snd.GetSoundId, args[1].val, args[2].val, args[3].val,
+      args[4].val, Round(args[5].val));
 end;
 
 function F_SoundEffectFlanger(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  snd: CSound;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
-  Sound_Data(Round(args[0].val));
+  snd := GetSoundChecked(Round(args[0].val));
+  if snd <> nil then
+    DS_SetEffectFlanger(snd.GetSoundId, args[1].val, args[2].val, args[3].val, args[4].val,
+      Round(args[5].val), args[6].val, Round(args[7].val));
 end;
 
 function F_SoundEffectGargle(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  snd: CSound;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
-  Sound_Data(Round(args[0].val));
+  snd := GetSoundChecked(Round(args[0].val));
+  if snd <> nil then
+    DS_SetEffectGargle(snd.GetSoundId, Round(args[1].val), Round(args[2].val));
 end;
 
 function F_SoundEffectEqualizer(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  snd: CSound;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
-  Sound_Data(Round(args[0].val));
+  snd := GetSoundChecked(Round(args[0].val));
+  if snd <> nil then
+    DS_SetEffectEqualizer(snd.GetSoundId, args[1].val, args[2].val, args[3].val);
 end;
 
 function F_SoundEffectReverb(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  snd: CSound;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
-  Sound_Data(Round(args[0].val));
+  snd := GetSoundChecked(Round(args[0].val));
+  if snd <> nil then
+    DS_SetEffectReverb(snd.GetSoundId, args[1].val, args[2].val, args[3].val, args[4].val);
 end;
 
 function F_Sound3DSetSoundPosition(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  snd: CSound;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
-  Sound_Data(Round(args[0].val));
+  snd := GetSoundChecked(Round(args[0].val));
+  if snd <> nil then
+    DS_3D_SetPosition(snd.GetSoundId, args[1].val, args[2].val, args[3].val);
 end;
 
 function F_Sound3DSetSoundVelocity(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  snd: CSound;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
-  Sound_Data(Round(args[0].val));
+  snd := GetSoundChecked(Round(args[0].val));
+  if snd <> nil then
+    DS_3D_SetVelocity(snd.GetSoundId, args[1].val, args[2].val, args[3].val);
 end;
 
 function F_Sound3DSetSoundDistance(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  snd: CSound;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
-  Sound_Data(Round(args[0].val));
+  snd := GetSoundChecked(Round(args[0].val));
+  if snd <> nil then
+    DS_3D_SetDistance(snd.GetSoundId, args[1].val, args[2].val);
 end;
 
 function F_Sound3DSetSoundCone(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  snd: CSound;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
-  Sound_Data(Round(args[0].val));
+  snd := GetSoundChecked(Round(args[0].val));
+  if snd <> nil then
+    DS_3D_SetCone(snd.GetSoundId, args[1].val, args[2].val, args[3].val,
+      Round(args[4].val), Round(args[5].val), args[6].val);
 end;
 
 function F_CDInit(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -326,14 +385,14 @@ end;
 
 function F_MCICommand(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
-  ret: array[0..255] of Char;
+  wcmd: WideString;
+  wret: array[0..255] of WideChar;
 begin
-  FillChar(ret, SizeOf(ret), 0);
-  {$IFDEF WINDOWS}
-  mciSendString(PChar(args[0].str), ret, SizeOf(ret) - 1, 0);
-  {$ENDIF}
+  FillChar(wret, SizeOf(wret), 0);
+  wcmd := UTF8Decode(args[0].str);
+  mciSendStringW(PWideChar(wcmd), @wret[0], 255, 0);
   Result.kind := VALUE_STRING;
-  Result.str := StrPas(PChar(@ret[0]));
+  Result.str := UTF8Encode(WideString(PWideChar(@wret[0])));
 end;
 
 procedure InitSoundFunctions;
