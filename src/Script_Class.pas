@@ -10,7 +10,7 @@ uses
 type
   CScript = class
   public
-    data: CStream;
+    s_text: string;
     code: CCode;
     constructor Create;
     destructor Destroy; override;
@@ -26,7 +26,7 @@ constructor CScript.Create;
 begin
   inherited Create;
   code := nil;
-  data := nil;
+  s_text := '';
   Clear;
 end;
 
@@ -38,53 +38,33 @@ end;
 
 procedure CScript.Clear;
 begin
-  data.Free;
+  s_text := '';
   code.Free;
   code := nil;
-  data := nil;
 end;
 
 function CScript.LoadFromStream(s: CStream): Boolean;
-var
-  ms: TMemoryStream;
 begin
   Result := False;
   Clear;
-  if s.ReadInteger = 400 then
+  if s.ReadInteger = 800 then
   begin
-    ms := s.ReadStreamC;
-    data := CStream.Create;
-    data.CopyFrom(ms, 0);
-    ms.Free;
+    s_text := s.ReadString;
     Result := True;
   end;
 end;
 
 function CScript.Compile: Boolean;
-var
-  txt: string;
 begin
-  txt := GetText;
-  code := CCode.Create(txt, False);
+  if code <> nil then
+    FreeAndNil(code);
+  code := CCode.Create(s_text, False);
   Result := code.Compile;
-  txt := '';
-  SetLength(txt, 0);
 end;
 
 function CScript.GetText: string;
-var
-  tmp: CStream;
 begin
-  Result := '';
-  if data <> nil then
-  begin
-    tmp := CStream.Create;
-    tmp.CopyFrom(data, 0);
-    tmp.Decrypt(12345, 0, 0);
-    tmp.Position := 0;
-    Result := tmp.ReadString;
-    tmp.Free;
-  end;
+  Result := s_text;
 end;
 
 end.

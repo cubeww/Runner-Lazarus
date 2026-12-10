@@ -9,7 +9,7 @@ procedure InitMiscFunctions;
 implementation
 
 uses
-  SysUtils, DateUtils, Clipbrd,
+  SysUtils, DateUtils, Clipbrd, Forms,
   Code_Main, Code_Function, Code_Error, Code_Exec, Code_Variable,
   Variable_Main, Instance_Class, Object_Class, Object_Main,
   Event_Main, Run_Global, Support_DLL, Graphics_Window, Debug_Main;
@@ -490,7 +490,7 @@ end;
 
 function F_ExecuteString(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
-  n, i: Integer;
+  n, i, savecnt: Integer;
   savearg: array[0..15] of RValue;
   cc: CCode;
 begin
@@ -501,6 +501,8 @@ begin
   n := numb;
   if n > 16 then
     n := 16;
+  savecnt := argument_count;
+  argument_count := n - 1;
   for i := 0 to 15 do
     savearg[i] := argument[i];
   for i := 1 to n - 1 do
@@ -518,11 +520,12 @@ begin
   cc.Free;
   for i := 0 to 15 do
     argument[i] := savearg[i];
+  argument_count := savecnt;
 end;
 
 function F_ExecuteFile(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
-  n, i: Integer;
+  n, i, savecnt: Integer;
   fname, prog, line: string;
   f: TextFile;
   savearg: array[0..15] of RValue;
@@ -551,6 +554,8 @@ begin
     prog := prog + line + #13;
   end;
   CloseFile(f);
+  savecnt := argument_count;
+  argument_count := n - 1;
   for i := 0 to 15 do
     savearg[i] := argument[i];
   for i := 1 to n - 1 do
@@ -568,6 +573,25 @@ begin
   cc.Free;
   for i := 0 to 15 do
     argument[i] := savearg[i];
+  argument_count := savecnt;
+end;
+
+function F_GetFunctionAddress(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  ind: Integer;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := -1.0;
+  if Code_Function_Find(args[0].str, ind) and (ind >= 0) and (ind < The_Numb) then
+    Result.val := PtrInt(PPointer(@The_Functions[ind].func)^);
+end;
+
+function F_SetApplicationTitle(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0.0;
+  if args[0].kind = VALUE_STRING then
+    Application.Title := args[0].str;
 end;
 
 function F_WindowHandle(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -1093,6 +1117,8 @@ begin
   Function_Add('external_call8', F_ExternalCall8, 9, True);
   Function_Add('execute_string', F_ExecuteString, -1, False);
   Function_Add('execute_file', F_ExecuteFile, -1, False);
+  Function_Add('get_function_address', F_GetFunctionAddress, 1, True);
+  Function_Add('set_application_title', F_SetApplicationTitle, 1, False);
   Function_Add('window_handle', F_WindowHandle, 0, False);
   Function_Add('show_debug_message', F_ShowDebugMessage, 1, False);
   Function_Add('set_program_priority', F_SetProgramPriority, 1, False);

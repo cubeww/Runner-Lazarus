@@ -5,8 +5,10 @@ unit Code_Constant;
 interface
 
 uses
-  Code_Main;
+  Code_Main, Support_Stream;
 
+procedure Constant_Clear;
+function Constant_Load(s: CStream): Boolean;
 function Code_Constant_Find(name: string; var val: RValue): Boolean;
 function Code_Constant_Add(name, valstr: string): Boolean;
 function Code_Constant_Prepare: Boolean;
@@ -14,15 +16,45 @@ function Code_Constant_Prepare: Boolean;
 implementation
 
 uses
-  SysUtils, Dialogs, Option_Main,
+  SysUtils, Dialogs,
   Object_Main, Sprite_Main, Sound_Main, Background_Main, Path_Main,
-  Font_Main, Timeline_Main, Script_Main, Room_Main,
+  Font_Main, Timeline_Main, Script_Main, Room_Main, Trigger_Main,
   Instance_Class, Code_Exec;
 
 var
   const_names: array of string;
   const_values: array of RValue;
   const_numb: Integer = 0;
+  game_const_numb: Integer = 0;
+  game_const_names: array of string;
+  game_const_vals: array of string;
+
+procedure Constant_Clear;
+begin
+  SetLength(game_const_names, 0);
+  SetLength(game_const_vals, 0);
+  game_const_numb := 0;
+end;
+
+function Constant_Load(s: CStream): Boolean;
+var
+  i: Integer;
+begin
+  Result := False;
+  Constant_Clear;
+  if s.ReadInteger = 800 then
+  begin
+    game_const_numb := s.ReadInteger;
+    SetLength(game_const_names, game_const_numb);
+    SetLength(game_const_vals, game_const_numb);
+    for i := 0 to game_const_numb - 1 do
+    begin
+      game_const_names[i] := s.ReadString;
+      game_const_vals[i] := s.ReadString;
+    end;
+    Result := True;
+  end;
+end;
 
 procedure AddConstant(name: string; val: RValue);
 begin
@@ -164,6 +196,13 @@ begin
     Exit;
   end;
 
+  ind := Trigger_Find(name);
+  if ind >= 0 then
+  begin
+    val.val := ind;
+    Exit;
+  end;
+
   for i := const_numb - 1 downto 0 do
   begin
     if const_names[i] = name then
@@ -198,8 +237,12 @@ function Code_Constant_Prepare: Boolean;
 var
   i: Integer;
 begin
-  for i := 0 to Option_Const_Numb - 1 do
-    Code_Constant_Add(Option_Const_Name[i], Option_Const_Val[i]);
+  Result := False;
+  for i := 0 to game_const_numb - 1 do
+  begin
+    if not Code_Constant_Add(game_const_names[i], game_const_vals[i]) then
+      Exit;
+  end;
   Result := True;
 end;
 
@@ -208,16 +251,49 @@ initialization
   SetLength(const_values, 0);
   const_numb := 0;
 
-  // OS and device constants
+  // OS, device, browser, message box, and charset constants
+  AddRealConstant('os_unknown', -1.0);
   AddRealConstant('os_win32', 0.0);
   AddRealConstant('os_win64', 1.0);
   AddRealConstant('os_macosx', 2.0);
   AddRealConstant('os_psp', 3.0);
   AddRealConstant('os_ios', 4.0);
   AddRealConstant('os_android', 5.0);
+  AddRealConstant('os_linux', 6.0);
+  AddRealConstant('device_ios_unknown', -1.0);
   AddRealConstant('device_ios_iphone', 0.0);
   AddRealConstant('device_ios_iphone_retina', 1.0);
   AddRealConstant('device_ios_ipad', 2.0);
+  AddRealConstant('browser_not_a_browser', -1.0);
+  AddRealConstant('browser_unknown', 0.0);
+  AddRealConstant('browser_ie', 1.0);
+  AddRealConstant('browser_firefox', 2.0);
+  AddRealConstant('browser_chrome', 3.0);
+  AddRealConstant('browser_safari', 4.0);
+  AddRealConstant('browser_safari_mobile', 5.0);
+  AddRealConstant('browser_opera', 6.0);
+  AddRealConstant('text_type', 0.0);
+  AddRealConstant('button_type', 1.0);
+  AddRealConstant('input_type', 2.0);
+  AddRealConstant('ANSI_CHARSET', 0.0);
+  AddRealConstant('DEFAULT_CHARSET', 1.0);
+  AddRealConstant('EASTEUROPE_CHARSET', 238.0);
+  AddRealConstant('RUSSIAN_CHARSET', 204.0);
+  AddRealConstant('SYMBOL_CHARSET', 2.0);
+  AddRealConstant('SHIFTJIS_CHARSET', 128.0);
+  AddRealConstant('HANGEUL_CHARSET', 129.0);
+  AddRealConstant('GB2312_CHARSET', 134.0);
+  AddRealConstant('CHINESEBIG5_CHARSET', 136.0);
+  AddRealConstant('JOHAB_CHARSET', 130.0);
+  AddRealConstant('HEBREW_CHARSET', 177.0);
+  AddRealConstant('ARABIC_CHARSET', 178.0);
+  AddRealConstant('GREEK_CHARSET', 161.0);
+  AddRealConstant('TURKISH_CHARSET', 162.0);
+  AddRealConstant('VIETNAMESE_CHARSET', 163.0);
+  AddRealConstant('THAI_CHARSET', 222.0);
+  AddRealConstant('MAC_CHARSET', 77.0);
+  AddRealConstant('BALTIC_CHARSET', 186.0);
+  AddRealConstant('OEM_CHARSET', 255.0);
 
   // Special instance targets and general constants
   AddRealConstant('self', -1.0);
@@ -304,7 +380,7 @@ initialization
   // Virtual keys
   AddRealConstant('vk_nokey', 0.0);
   AddRealConstant('vk_anykey', 1.0);
-  AddRealConstant('vk_enter', 95.0);
+  AddRealConstant('vk_enter', 13.0);
   AddRealConstant('vk_return', 13.0);
   AddRealConstant('vk_shift', 16.0);
   AddRealConstant('vk_control', 17.0);
@@ -358,10 +434,6 @@ initialization
   AddRealConstant('vk_rshift', 161.0);
   AddRealConstant('vk_rcontrol', 163.0);
   AddRealConstant('vk_ralt', 165.0);
-  AddRealConstant('vk_lcmd', 91.0);
-  AddRealConstant('vk_rcmd', 92.0);
-  AddRealConstant('vk_lwin', 91.0);
-  AddRealConstant('vk_rwin', 92.0);
 
   // Event types
   AddRealConstant('ev_create', 0.0);
@@ -375,6 +447,7 @@ initialization
   AddRealConstant('ev_draw', 8.0);
   AddRealConstant('ev_keypress', 9.0);
   AddRealConstant('ev_keyrelease', 10.0);
+  AddRealConstant('ev_trigger', 11.0);
 
   // Mouse and joystick event numbers
   AddRealConstant('ev_left_button', 0.0);

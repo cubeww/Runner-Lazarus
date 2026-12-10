@@ -16,13 +16,11 @@ function Sprite_Name(ind: Integer): string;
 function Sprite_Find(name: string): Integer;
 function Sprite_Data(ind: Integer): CSprite;
 function Sprite_Add(fname: string; imgnumb: Integer;
-  precise, transp, smooth, preload: Boolean; xorig, yorig: Integer): Integer;
+  removeback, smooth: Boolean; xorig, yorig: Integer): Integer;
 function Sprite_Replace(ind: Integer; fname: string; imgnumb: Integer;
-  precise, transp, smooth, preload: Boolean; xorig, yorig: Integer): Boolean;
-function Sprite_Add_Alpha(fname: string; imgnumb: Integer;
-  precise, preload: Boolean; xorig, yorig: Integer): Integer;
-function Sprite_Replace_Alpha(ind: Integer; fname: string; imgnumb: Integer;
-  precise, preload: Boolean; xorig, yorig: Integer): Boolean;
+  removeback, smooth: Boolean; xorig, yorig: Integer): Boolean;
+function Sprite_AddSprite(fname: string): Integer;
+function Sprite_ReplaceSprite(ind: Integer; fname: string): Boolean;
 function Sprite_Delete(ind: Integer): Boolean;
 function Sprite_Duplicate(ind: Integer): Integer;
 function Sprite_Assign(ind, source: Integer): Boolean;
@@ -52,26 +50,30 @@ end;
 function Sprite_Load(s: CStream): Boolean;
 var
   i: Integer;
-  hasItem: Boolean;
+  sc: CStream;
 begin
   Result := False;
   Sprite_Init;
-  if s.ReadInteger = 400 then
+  if s.ReadInteger = 800 then
   begin
     Number := s.ReadInteger;
     SetLength(Items, Number);
     SetLength(Names, Number);
     for i := 0 to Number - 1 do
     begin
-      hasItem := s.ReadBoolean;
-      Items[i] := nil;
-      Names[i] := '';
-      if hasItem then
-      begin
-        Names[i] := s.ReadString;
-        Items[i] := CSprite.Create;
-        if not Items[i].LoadFromStream(s) then
-          Exit;
+      sc := s.ReadStreamC;
+      try
+        Items[i] := nil;
+        Names[i] := '';
+        if sc.ReadBoolean then
+        begin
+          Names[i] := sc.ReadString;
+          Items[i] := CSprite.Create;
+          if not Items[i].LoadFromStream(sc) then
+            Exit;
+        end;
+      finally
+        sc.Free;
       end;
     end;
     Result := True;
@@ -131,7 +133,7 @@ begin
 end;
 
 function Sprite_Add(fname: string; imgnumb: Integer;
-  precise, transp, smooth, preload: Boolean; xorig, yorig: Integer): Integer;
+  removeback, smooth: Boolean; xorig, yorig: Integer): Integer;
 begin
   Result := -1;
   Inc(Number);
@@ -139,8 +141,7 @@ begin
   SetLength(Names, Number);
   Names[Number - 1] := '__newsprite' + IntToStr(Number - 1);
   Items[Number - 1] := CSprite.Create;
-  if Items[Number - 1].LoadFromFile(fname, imgnumb, precise, transp, smooth, preload,
-    xorig, yorig, False) then
+  if Items[Number - 1].LoadFromFile(fname, imgnumb, removeback, smooth, xorig, yorig) then
     Result := Number - 1
   else
   begin
@@ -151,20 +152,18 @@ begin
 end;
 
 function Sprite_Replace(ind: Integer; fname: string; imgnumb: Integer;
-  precise, transp, smooth, preload: Boolean; xorig, yorig: Integer): Boolean;
+  removeback, smooth: Boolean; xorig, yorig: Integer): Boolean;
 begin
   Result := False;
   if (ind >= 0) and (ind < Number) then
   begin
     if Items[ind] = nil then
       Items[ind] := CSprite.Create;
-    Result := Items[ind].LoadFromFile(fname, imgnumb, precise, transp, smooth, preload,
-      xorig, yorig, False);
+    Result := Items[ind].LoadFromFile(fname, imgnumb, removeback, smooth, xorig, yorig);
   end;
 end;
 
-function Sprite_Add_Alpha(fname: string; imgnumb: Integer;
-  precise, preload: Boolean; xorig, yorig: Integer): Integer;
+function Sprite_AddSprite(fname: string): Integer;
 begin
   Result := -1;
   Inc(Number);
@@ -172,8 +171,7 @@ begin
   SetLength(Names, Number);
   Names[Number - 1] := '__newsprite' + IntToStr(Number - 1);
   Items[Number - 1] := CSprite.Create;
-  if Items[Number - 1].LoadFromFile(fname, imgnumb, precise, True, False, preload,
-    xorig, yorig, True) then
+  if Items[Number - 1].LoadFromSpriteFile(fname) then
     Result := Number - 1
   else
   begin
@@ -183,16 +181,14 @@ begin
   end;
 end;
 
-function Sprite_Replace_Alpha(ind: Integer; fname: string; imgnumb: Integer;
-  precise, preload: Boolean; xorig, yorig: Integer): Boolean;
+function Sprite_ReplaceSprite(ind: Integer; fname: string): Boolean;
 begin
   Result := False;
   if (ind >= 0) and (ind < Number) then
   begin
     if Items[ind] = nil then
       Items[ind] := CSprite.Create;
-    Result := Items[ind].LoadFromFile(fname, imgnumb, precise, True, False, preload,
-      xorig, yorig, True);
+    Result := Items[ind].LoadFromSpriteFile(fname);
   end;
 end;
 

@@ -15,14 +15,15 @@ var
   Option_Scale: Integer = 100;
   Option_Sizeable: Boolean = False;
   Option_StayOnTop: Boolean = False;
-  Option_WindowColor: TColor = clBlack;
+  Option_WindowColor: TColor = clWhite;
   Option_ChangeResolution: Boolean = False;
   Option_ColorDepth: Integer = 0;
   Option_Resolution: Integer = 0;
   Option_Frequency: Integer = 0;
   Option_NoButtons: Boolean = False;
   Option_Freeze: Boolean = False;
-  Option_Sync: Boolean = False;
+  Option_Sync: Integer = 0;
+  Option_DisableScreensaver: Boolean = True;
   Option_ScreenKey: Boolean = True;
   Option_HelpKey: Boolean = True;
   Option_QuitKey: Boolean = True;
@@ -41,9 +42,9 @@ var
   Option_WriteErrors: Boolean = False;
   Option_AbortErrors: Boolean = False;
   Option_VariableErrors: Boolean = False;
-  Option_Const_Numb: Integer = 0;
-  Option_Const_Name: array of string;
-  Option_Const_Val: array of string;
+  Option_ArgumentErrors: Boolean = True;
+  Option_WebGL: Integer = 0;
+  Option_CreateBeforeCreationCode: Boolean = False;
 
 procedure Option_Init;
 function Option_Load(s: CStream): Boolean;
@@ -66,7 +67,8 @@ begin
   Option_Frequency := 0;
   Option_NoButtons := False;
   Option_Freeze := False;
-  Option_Sync := False;
+  Option_Sync := 0;
+  Option_DisableScreensaver := True;
   Option_ScreenKey := True;
   Option_HelpKey := True;
   Option_QuitKey := True;
@@ -85,70 +87,74 @@ begin
   Option_WriteErrors := False;
   Option_AbortErrors := False;
   Option_VariableErrors := False;
-  Option_Const_Numb := 0;
-  SetLength(Option_Const_Name, 0);
-  SetLength(Option_Const_Val, 0);
+  Option_ArgumentErrors := True;
+  Option_WebGL := 0;
+  Option_CreateBeforeCreationCode := False;
 end;
 
 function Option_Load(s: CStream): Boolean;
 var
-  i: Integer;
+  ver, flags: Integer;
+  sc: CStream;
 begin
   Result := False;
   Option_Init;
-  if s.ReadInteger = 702 then
+  ver := s.ReadInteger;
+  if ver >= 800 then
   begin
-    Option_FullScreen := s.ReadBoolean;
-    Option_Interpolate := s.ReadBoolean;
-    Option_NoBorder := s.ReadBoolean;
-    Option_ShowCursor := s.ReadBoolean;
-    Option_Scale := s.ReadInteger;
-    Option_Sizeable := s.ReadBoolean;
-    Option_StayOnTop := s.ReadBoolean;
-    Option_WindowColor := TColor(s.ReadInteger);
-    Option_ChangeResolution := s.ReadBoolean;
-    Option_ColorDepth := s.ReadInteger;
-    Option_Resolution := s.ReadInteger;
-    Option_Frequency := s.ReadInteger;
-    Option_NoButtons := s.ReadBoolean;
-    Option_Sync := s.ReadBoolean;
-    Option_ScreenKey := s.ReadBoolean;
-    Option_HelpKey := s.ReadBoolean;
-    Option_QuitKey := s.ReadBoolean;
-    Option_SaveKey := s.ReadBoolean;
-    Option_ScreenshotKey := s.ReadBoolean;
-    Option_CloseEsc := s.ReadBoolean;
-    Option_Priority := s.ReadInteger;
-    Option_Freeze := s.ReadBoolean;
-    Option_ShowProgress := s.ReadBoolean;
-    if Option_ShowProgress then
-    begin
-      Option_BackImage := s.ReadBitmap;
-      if Option_BackImage = nil then
-        Log.LogError('Could not Load Image : option_backimage', 'Option_Load');
-      Option_FrontImage := s.ReadBitmap;
-      if Option_FrontImage = nil then
-        Log.LogError('Could not Load Image : option_frontimage', 'Option_Load');
+    sc := s.ReadStreamC;
+    try
+      Option_FullScreen := sc.ReadBoolean;
+      Option_Interpolate := sc.ReadBoolean;
+      Option_NoBorder := sc.ReadBoolean;
+      Option_ShowCursor := sc.ReadBoolean;
+      Option_Scale := sc.ReadInteger;
+      Option_Sizeable := sc.ReadBoolean;
+      Option_StayOnTop := sc.ReadBoolean;
+      Option_WindowColor := TColor(sc.ReadInteger);
+      Option_ChangeResolution := sc.ReadBoolean;
+      Option_ColorDepth := sc.ReadInteger;
+      Option_Resolution := sc.ReadInteger;
+      Option_Frequency := sc.ReadInteger;
+      Option_NoButtons := sc.ReadBoolean;
+      Option_Sync := sc.ReadInteger;
+      Option_DisableScreensaver := sc.ReadBoolean;
+      Option_ScreenKey := sc.ReadBoolean;
+      Option_HelpKey := sc.ReadBoolean;
+      Option_QuitKey := sc.ReadBoolean;
+      Option_SaveKey := sc.ReadBoolean;
+      Option_ScreenshotKey := sc.ReadBoolean;
+      Option_CloseEsc := sc.ReadBoolean;
+      Option_Priority := sc.ReadInteger;
+      Option_Freeze := sc.ReadBoolean;
+      Option_ShowProgress := sc.ReadBoolean;
+      if Option_ShowProgress then
+      begin
+        Option_BackImage := sc.ReadBitmap;
+        Option_FrontImage := sc.ReadBitmap;
+      end;
+      Option_LoadImage := sc.ReadBitmap;
+      Option_LoadTransparent := sc.ReadBoolean;
+      Option_LoadAlpha := sc.ReadInteger;
+      Option_ScaleProgress := sc.ReadBoolean;
+      Option_DisplayErrors := sc.ReadBoolean;
+      Option_WriteErrors := sc.ReadBoolean;
+      Option_AbortErrors := sc.ReadBoolean;
+      flags := sc.ReadInteger;
+      Option_ArgumentErrors := False;
+      if (flags and 1) = 1 then
+        Option_VariableErrors := True;
+      if (flags and 2) = 2 then
+        Option_ArgumentErrors := True;
+      if ver >= 820 then
+      begin
+        Option_WebGL := sc.ReadInteger;
+        Option_CreateBeforeCreationCode := sc.ReadBoolean;
+      end;
+      Result := True;
+    finally
+      sc.Free;
     end;
-    Option_LoadImage := s.ReadBitmap;
-    if Option_LoadImage = nil then
-      Log.LogError('Could not Load Image : option_loadimage', 'Option_Load');
-    Option_LoadTransparent := s.ReadBoolean;
-    Option_LoadAlpha := s.ReadInteger;
-    Option_ScaleProgress := s.ReadBoolean;
-    Option_DisplayErrors := s.ReadBoolean;
-    Option_WriteErrors := s.ReadBoolean;
-    Option_AbortErrors := s.ReadBoolean;
-    Option_VariableErrors := s.ReadBoolean;
-    Option_Const_Numb := s.ReadInteger;
-    SetLength(Option_Const_Name, Option_Const_Numb);
-    SetLength(Option_Const_Val, Option_Const_Numb);
-    for i := 0 to Option_Const_Numb - 1 do
-    begin
-      Option_Const_Name[i] := s.ReadString;
-      Option_Const_Val[i] := s.ReadString;
-    end;
-    Result := True;
   end;
 end;
 

@@ -80,37 +80,20 @@ begin
 end;
 
 function CSound.LoadFromStream(s: CStream): Boolean;
-var
-  ver: Integer;
 begin
   Result := False;
   Clear;
-  ver := s.ReadInteger;
-  if (ver = 440) or (ver = 600) then
+  if s.ReadInteger = 800 then
   begin
-    if ver = 440 then
-    begin
-      s_kind := s.ReadInteger;
-      s_extension := s.ReadString;
-      s_origname := '';
-      if s_kind >= 0 then
-        s_sound := s.ReadStreamC;
-      s.ReadBoolean;
-      s.ReadInteger;
-      s_preload := not s.ReadBoolean;
-    end
-    else
-    begin
-      s_kind := s.ReadInteger;
-      s_extension := s.ReadString;
-      s_origname := s.ReadString;
-      if s.ReadBoolean then
-        s_sound := s.ReadStreamC;
-      s_effects := s.ReadInteger;
-      s_volume := s.ReadReal;
-      s_pan := s.ReadReal;
-      s_preload := s.ReadBoolean;
-    end;
+    s_kind := s.ReadInteger;
+    s_extension := s.ReadString;
+    s_origname := s.ReadString;
+    if s.ReadBoolean then
+      s_sound := s.ReadStream;
+    s_effects := s.ReadInteger;
+    s_volume := s.ReadReal;
+    s_pan := s.ReadReal;
+    s_preload := s.ReadBoolean;
     Result := True;
   end;
 end;

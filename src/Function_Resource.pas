@@ -13,52 +13,45 @@ function F_SpriteGetName(inst, other: CInstance; numb: Integer; args: array of R
 function F_SpriteGetNumber(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_SpriteGetWidth(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_SpriteGetHeight(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-function F_SpriteGetTransparent(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-function F_SpriteGetSmooth(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-function F_SpriteGetPreload(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_SpriteGetXOffset(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_SpriteGetYOffset(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-function F_SpriteGetBBoxMode(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_SpriteGetBBoxLeft(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_SpriteGetBBoxRight(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_SpriteGetBBoxTop(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_SpriteGetBBoxBottom(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-function F_SpriteGetPrecise(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_SpriteSetOffset(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-function F_SpriteSetBBoxMode(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-function F_SpriteSetBBox(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-function F_SpriteSetPrecise(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+function F_SpriteCollisionMask(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+function F_SpriteSetCacheSize(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+function F_SpriteSetCacheSizeExt(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_SpriteSetAlphaFromSprite(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_SpriteCreateFromScreen(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_SpriteAddFromScreen(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_SpriteCreateFromSurface(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_SpriteAddFromSurface(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_SpriteAdd(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+function F_SpriteAddSprite(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_SpriteReplace(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-function F_SpriteAddAlpha(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-function F_SpriteReplaceAlpha(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+function F_SpriteReplaceSprite(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_SpriteDelete(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_SpriteDuplicate(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_SpriteAssign(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_SpriteMerge(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_SpriteSave(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+function F_SpriteSaveStrip(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 
 function F_BackgroundExists(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_BackgroundGetName(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_BackgroundGetWidth(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_BackgroundGetHeight(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-function F_BackgroundGetTransparent(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-function F_BackgroundGetSmooth(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-function F_BackgroundGetPreload(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_BackgroundSetAlphaFromBackground(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_BackgroundCreateFromScreen(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_BackgroundCreateFromSurface(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_BackgroundCreateColor(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_BackgroundCreateGradient(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_BackgroundAdd(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-function F_BackgroundAddAlpha(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+function F_BackgroundAddBackground(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_BackgroundReplace(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-function F_BackgroundReplaceAlpha(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+function F_BackgroundReplaceBackground(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_BackgroundDelete(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_BackgroundDuplicate(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_BackgroundAssign(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -130,6 +123,7 @@ function F_TimeLineExists(inst, other: CInstance; numb: Integer; args: array of 
 function F_TimeLineGetName(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_TimeLineAdd(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_TimeLineDelete(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+function F_TimeLineClear(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_TimeLineMomentClear(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_TimeLineMomentAdd(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 
@@ -244,39 +238,6 @@ begin
     Result.val := Sprite_Data(ind).i_h;
 end;
 
-function F_SpriteGetTransparent(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-var
-  ind: Integer;
-begin
-  Result.kind := VALUE_REAL;
-  Result.val := -1;
-  ind := Round(args[0].val);
-  if Sprite_Exists(ind) then
-    if Sprite_Data(ind).i_transp then Result.val := 1 else Result.val := 0;
-end;
-
-function F_SpriteGetSmooth(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-var
-  ind: Integer;
-begin
-  Result.kind := VALUE_REAL;
-  Result.val := -1;
-  ind := Round(args[0].val);
-  if Sprite_Exists(ind) then
-    if Sprite_Data(ind).i_smooth then Result.val := 1 else Result.val := 0;
-end;
-
-function F_SpriteGetPreload(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-var
-  ind: Integer;
-begin
-  Result.kind := VALUE_REAL;
-  Result.val := -1;
-  ind := Round(args[0].val);
-  if Sprite_Exists(ind) then
-    if Sprite_Data(ind).i_preload then Result.val := 1 else Result.val := 0;
-end;
-
 function F_SpriteGetXOffset(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
   ind: Integer;
@@ -297,17 +258,6 @@ begin
   ind := Round(args[0].val);
   if Sprite_Exists(ind) then
     Result.val := Sprite_Data(ind).i_yorig;
-end;
-
-function F_SpriteGetBBoxMode(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-var
-  ind: Integer;
-begin
-  Result.kind := VALUE_REAL;
-  Result.val := -1;
-  ind := Round(args[0].val);
-  if Sprite_Exists(ind) then
-    Result.val := Sprite_Data(ind).i_bboxmode;
 end;
 
 function F_SpriteGetBBoxLeft(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -354,17 +304,6 @@ begin
     Result.val := Sprite_Data(ind).i_bbox.Bottom;
 end;
 
-function F_SpriteGetPrecise(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-var
-  ind: Integer;
-begin
-  Result.kind := VALUE_REAL;
-  Result.val := -1;
-  ind := Round(args[0].val);
-  if Sprite_Exists(ind) then
-    if Sprite_Data(ind).i_colcheck then Result.val := 1 else Result.val := 0;
-end;
-
 function F_SpriteSetOffset(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
   ind: Integer;
@@ -379,38 +318,33 @@ begin
   end;
 end;
 
-function F_SpriteSetBBoxMode(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+function F_SpriteCollisionMask(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
   ind: Integer;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0;
   ind := Round(args[0].val);
-  if Sprite_Exists(ind) then
-    Sprite_Data(ind).Set_BoundingBoxMode(Round(args[1].val));
+  if not Sprite_Exists(ind) then
+  begin
+    Error_Show_Action('Trying to set collision mode for non-existing sprite.', False);
+    Exit;
+  end;
+  Sprite_Data(ind).ComputeMask(
+    args[1].val >= 0.5, Round(args[2].val), Round(args[8].val), Round(args[7].val),
+    Rect(Round(args[3].val), Round(args[4].val), Round(args[5].val), Round(args[6].val)));
 end;
 
-function F_SpriteSetBBox(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-var
-  ind: Integer;
+function F_SpriteSetCacheSize(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0;
-  ind := Round(args[0].val);
-  if Sprite_Exists(ind) then
-    Sprite_Data(ind).Set_BoundingBox(Rect(Round(args[1].val), Round(args[2].val),
-      Round(args[3].val), Round(args[4].val)));
 end;
 
-function F_SpriteSetPrecise(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-var
-  ind: Integer;
+function F_SpriteSetCacheSizeExt(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0;
-  ind := Round(args[0].val);
-  if Sprite_Exists(ind) then
-    Sprite_Data(ind).Set_CollisionChecking(args[1].val >= 0.5);
 end;
 
 function F_SpriteSetAlphaFromSprite(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -435,8 +369,8 @@ begin
   Result.val := ind;
   bmp := GR_D3D_Screenshot_Part(Round(args[0].val), Round(args[1].val),
     Round(args[2].val), Round(args[3].val));
-  Sprite_Data(ind).CreateFromBitmap(bmp, args[4].val > 0.5, args[5].val > 0.5,
-    args[6].val > 0.5, args[7].val > 0.5, Round(args[8].val), Round(args[9].val), False);
+  Sprite_Data(ind).CreateFromBitmap(bmp, Trunc(args[4].val), args[5].val > 0.5,
+    Round(args[6].val), Round(args[7].val));
   bmp.Free;
 end;
 
@@ -455,7 +389,7 @@ begin
   end;
   bmp := GR_D3D_Screenshot_Part(Round(args[1].val), Round(args[2].val),
     Round(args[3].val), Round(args[4].val));
-  Sprite_Data(ind).AddFromBitmap(bmp, False);
+  Sprite_Data(ind).AddFromBitmap(bmp, args[5].val > 0.5, args[6].val > 0.5);
   bmp.Free;
 end;
 
@@ -469,8 +403,8 @@ begin
   Result.val := ind;
   bmp := GR_Surface_Screenshot_Part(Round(args[0].val), Round(args[1].val),
     Round(args[2].val), Round(args[3].val), Round(args[4].val));
-  Sprite_Data(ind).CreateFromBitmap(bmp, args[5].val > 0.5, args[6].val > 0.5,
-    args[7].val > 0.5, args[8].val > 0.5, Round(args[9].val), Round(args[10].val), True);
+  Sprite_Data(ind).CreateFromBitmap(bmp, Trunc(args[5].val), args[6].val > 0.5,
+    Round(args[7].val), Round(args[8].val));
   bmp.Free;
 end;
 
@@ -489,7 +423,7 @@ begin
   end;
   bmp := GR_Surface_Screenshot_Part(Round(args[1].val), Round(args[2].val),
     Round(args[3].val), Round(args[4].val), Round(args[5].val));
-  Sprite_Data(ind).AddFromBitmap(bmp, True);
+  Sprite_Data(ind).AddFromBitmap(bmp, args[6].val > 0.5, args[7].val > 0.5);
   bmp.Free;
 end;
 
@@ -497,8 +431,13 @@ function F_SpriteAdd(inst, other: CInstance; numb: Integer; args: array of RValu
 begin
   Result.kind := VALUE_REAL;
   Result.val := Sprite_Add(args[0].str, Round(args[1].val),
-    args[2].val >= 0.5, args[3].val >= 0.5, args[4].val > 0.5, args[5].val > 0.5,
-    Round(args[6].val), Round(args[7].val));
+    args[2].val >= 0.5, args[3].val >= 0.5, Round(args[4].val), Round(args[5].val));
+end;
+
+function F_SpriteAddSprite(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := Sprite_AddSprite(args[0].str);
 end;
 
 function F_SpriteReplace(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -514,21 +453,13 @@ begin
     Exit;
   end;
   if Sprite_Replace(ind, args[1].str, Round(args[2].val),
-    args[3].val >= 0.5, args[4].val >= 0.5, args[5].val > 0.5, args[6].val > 0.5,
-    Round(args[7].val), Round(args[8].val)) then
+    args[3].val >= 0.5, args[4].val >= 0.5, Round(args[5].val), Round(args[6].val)) then
     Result.val := 1
   else
     Result.val := 0;
 end;
 
-function F_SpriteAddAlpha(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-begin
-  Result.kind := VALUE_REAL;
-  Result.val := Sprite_Add_Alpha(args[0].str, Round(args[1].val),
-    args[2].val >= 0.5, args[3].val > 0.5, Round(args[4].val), Round(args[5].val));
-end;
-
-function F_SpriteReplaceAlpha(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+function F_SpriteReplaceSprite(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
   ind: Integer;
 begin
@@ -540,8 +471,7 @@ begin
     Error_Show_Action('Trying to replace non-existing sprite.', False);
     Exit;
   end;
-  if Sprite_Replace_Alpha(ind, args[1].str, Round(args[2].val),
-    args[3].val >= 0.5, args[4].val > 0.5, Round(args[5].val), Round(args[6].val)) then
+  if Sprite_ReplaceSprite(ind, args[1].str) then
     Result.val := 1
   else
     Result.val := 0;
@@ -609,7 +539,6 @@ end;
 function F_SpriteSave(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
   ind: Integer;
-  bmp: TBitmap;
   fname: string;
 begin
   Result.kind := VALUE_REAL;
@@ -625,19 +554,43 @@ begin
     Error_Show_Action('Trying to save sprite bitmap to empty image file name.', False);
     Exit;
   end;
-  bmp := Sprite_Data(ind).GetBitmap24(Round(args[1].val));
-  if bmp <> nil then
+  fname := args[2].str;
+  {$IFDEF DARWIN}
+  fname := StringReplace(fname, '\', '/', [rfReplaceAll]);
+  {$ENDIF}
+  fname := ExpandFileName(fname);
+  try
+    Sprite_Data(ind).SaveToFile(Round(args[1].val), fname);
+  except
+  end;
+end;
+
+function F_SpriteSaveStrip(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  ind: Integer;
+  fname: string;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0;
+  ind := Round(args[0].val);
+  if not Sprite_Exists(ind) then
   begin
-    try
-      fname := args[2].str;
-      {$IFDEF DARWIN}
-      fname := StringReplace(fname, '\', '/', [rfReplaceAll]);
-      {$ENDIF}
-      fname := ExpandFileName(fname);
-      bmp.SaveToFile(fname);
-    except
-    end;
-    bmp.Free;
+    Error_Show_Action('Trying to save non-existing sprite bitmap.', False);
+    Exit;
+  end;
+  if args[1].str = '' then
+  begin
+    Error_Show_Action('Trying to save sprite bitmap to empty image file name.', False);
+    Exit;
+  end;
+  fname := args[1].str;
+  {$IFDEF DARWIN}
+  fname := StringReplace(fname, '\', '/', [rfReplaceAll]);
+  {$ENDIF}
+  fname := ExpandFileName(fname);
+  try
+    Sprite_Data(ind).SaveStripToFile(fname);
+  except
   end;
 end;
 
@@ -681,39 +634,6 @@ begin
     Result.val := Background_Data(ind).i_h;
 end;
 
-function F_BackgroundGetTransparent(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-var
-  ind: Integer;
-begin
-  Result.kind := VALUE_REAL;
-  Result.val := -1;
-  ind := Round(args[0].val);
-  if Background_Exists(ind) then
-    if Background_Data(ind).i_transp then Result.val := 1 else Result.val := 0;
-end;
-
-function F_BackgroundGetSmooth(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-var
-  ind: Integer;
-begin
-  Result.kind := VALUE_REAL;
-  Result.val := -1;
-  ind := Round(args[0].val);
-  if Background_Exists(ind) then
-    if Background_Data(ind).i_smooth then Result.val := 1 else Result.val := 0;
-end;
-
-function F_BackgroundGetPreload(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-var
-  ind: Integer;
-begin
-  Result.kind := VALUE_REAL;
-  Result.val := -1;
-  ind := Round(args[0].val);
-  if Background_Exists(ind) then
-    if Background_Data(ind).i_preload then Result.val := 1 else Result.val := 0;
-end;
-
 function F_BackgroundSetAlphaFromBackground(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
   ind1, ind2: Integer;
@@ -736,8 +656,7 @@ begin
   Result.val := ind;
   bmp := GR_D3D_Screenshot_Part(Round(args[0].val), Round(args[1].val),
     Round(args[2].val), Round(args[3].val));
-  Background_Data(ind).CreateFromBitmap(bmp, args[4].val > 0.5, args[5].val > 0.5,
-    args[6].val > 0.5, False);
+  Background_Data(ind).CreateFromBitmap(bmp, args[4].val >= 0.5, args[5].val >= 0.5);
   bmp.Free;
 end;
 
@@ -751,8 +670,7 @@ begin
   Result.val := ind;
   bmp := GR_Surface_Screenshot_Part(Round(args[0].val), Round(args[1].val),
     Round(args[2].val), Round(args[3].val), Round(args[4].val));
-  Background_Data(ind).CreateFromBitmap(bmp, args[5].val > 0.5, args[6].val > 0.5,
-    args[7].val > 0.5, True);
+  Background_Data(ind).CreateFromBitmap(bmp, args[5].val >= 0.5, args[6].val >= 0.5);
   bmp.Free;
 end;
 
@@ -764,7 +682,7 @@ begin
   ind := Background_AddEmpty;
   Result.val := ind;
   Background_Data(ind).CreateColor(Round(args[0].val), Round(args[1].val),
-    TColor(Round(args[2].val)), args[3].val > 0.5);
+    TColor(Round(args[2].val)));
 end;
 
 function F_BackgroundCreateGradient(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -775,20 +693,19 @@ begin
   ind := Background_AddEmpty;
   Result.val := ind;
   Background_Data(ind).CreateGradient(Round(args[0].val), Round(args[1].val),
-    TColor(Round(args[2].val)), TColor(Round(args[3].val)),
-    Round(args[4].val), args[5].val > 0.5);
+    TColor(Round(args[2].val)), TColor(Round(args[3].val)), Round(args[4].val));
 end;
 
 function F_BackgroundAdd(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin
   Result.kind := VALUE_REAL;
-  Result.val := Background_Add(args[0].str, args[1].val >= 0.5, args[2].val >= 0.5, args[3].val > 0.5);
+  Result.val := Background_Add(args[0].str, args[1].val >= 0.5, args[2].val >= 0.5);
 end;
 
-function F_BackgroundAddAlpha(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+function F_BackgroundAddBackground(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin
   Result.kind := VALUE_REAL;
-  Result.val := Background_Add_Alpha(args[0].str, args[1].val >= 0.5);
+  Result.val := Background_AddBackground(args[0].str);
 end;
 
 function F_BackgroundReplace(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -803,13 +720,13 @@ begin
     Error_Show_Action('Trying to replace non-existing background.', False);
     Exit;
   end;
-  if Background_Replace(ind, args[1].str, args[2].val >= 0.5, args[3].val >= 0.5, args[4].val > 0.5) then
+  if Background_Replace(ind, args[1].str, args[2].val >= 0.5, args[3].val >= 0.5) then
     Result.val := 1
   else
     Result.val := 0;
 end;
 
-function F_BackgroundReplaceAlpha(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+function F_BackgroundReplaceBackground(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
   ind: Integer;
 begin
@@ -821,7 +738,7 @@ begin
     Error_Show_Action('Trying to replace non-existing background.', False);
     Exit;
   end;
-  if Background_Replace_Alpha(ind, args[1].str, args[2].val >= 0.5) then
+  if Background_ReplaceBackground(ind, args[1].str) then
     Result.val := 1
   else
     Result.val := 0;
@@ -868,7 +785,6 @@ end;
 function F_BackgroundSave(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
   ind: Integer;
-  bmp: TBitmap;
   fname: string;
 begin
   Result.kind := VALUE_REAL;
@@ -884,19 +800,14 @@ begin
     Error_Show_Action('Trying to save background bitmap to empty image file name.', False);
     Exit;
   end;
-  bmp := Background_Data(ind).GetBitmap24;
-  if bmp <> nil then
-  begin
-    try
-      fname := args[1].str;
-      {$IFDEF DARWIN}
-      fname := StringReplace(fname, '\', '/', [rfReplaceAll]);
-      {$ENDIF}
-      fname := ExpandFileName(fname);
-      bmp.SaveToFile(fname);
-    except
-    end;
-    bmp.Free;
+  fname := args[1].str;
+  {$IFDEF DARWIN}
+  fname := StringReplace(fname, '\', '/', [rfReplaceAll]);
+  {$ENDIF}
+  fname := ExpandFileName(fname);
+  try
+    Background_Data(ind).SaveToFile(fname);
+  except
   end;
 end;
 
@@ -1624,6 +1535,17 @@ begin
   if TimeLine_Delete(ind) then Result.val := 1 else Result.val := 0;
 end;
 
+function F_TimeLineClear(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  tl: CTimeLine;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0;
+  tl := TimeLine_Data(Round(args[0].val));
+  if tl <> nil then
+    tl.Clear;
+end;
+
 function F_TimeLineMomentClear(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
   tl: CTimeLine;
@@ -2228,53 +2150,46 @@ begin
   Function_Add('sprite_get_number', F_SpriteGetNumber, 1, False);
   Function_Add('sprite_get_width', F_SpriteGetWidth, 1, False);
   Function_Add('sprite_get_height', F_SpriteGetHeight, 1, False);
-  Function_Add('sprite_get_transparent', F_SpriteGetTransparent, 1, False);
-  Function_Add('sprite_get_smooth', F_SpriteGetSmooth, 1, False);
-  Function_Add('sprite_get_preload', F_SpriteGetPreload, 1, False);
   Function_Add('sprite_get_xoffset', F_SpriteGetXOffset, 1, False);
   Function_Add('sprite_get_yoffset', F_SpriteGetYOffset, 1, False);
-  Function_Add('sprite_get_bbox_mode', F_SpriteGetBBoxMode, 1, False);
   Function_Add('sprite_get_bbox_left', F_SpriteGetBBoxLeft, 1, False);
   Function_Add('sprite_get_bbox_right', F_SpriteGetBBoxRight, 1, False);
   Function_Add('sprite_get_bbox_top', F_SpriteGetBBoxTop, 1, False);
   Function_Add('sprite_get_bbox_bottom', F_SpriteGetBBoxBottom, 1, False);
-  Function_Add('sprite_get_precise', F_SpriteGetPrecise, 1, False);
   Function_Add('sprite_set_offset', F_SpriteSetOffset, 3, True);
-  Function_Add('sprite_set_bbox_mode', F_SpriteSetBBoxMode, 2, True);
-  Function_Add('sprite_set_bbox', F_SpriteSetBBox, 5, True);
-  Function_Add('sprite_set_precise', F_SpriteSetPrecise, 2, True);
+  Function_Add('sprite_collision_mask', F_SpriteCollisionMask, 9, True);
+  Function_Add('sprite_set_cache_size', F_SpriteSetCacheSize, 2, True);
+  Function_Add('sprite_set_cache_size_ext', F_SpriteSetCacheSizeExt, 3, True);
   Function_Add('sprite_set_alpha_from_sprite', F_SpriteSetAlphaFromSprite, 2, True);
-  Function_Add('sprite_create_from_screen', F_SpriteCreateFromScreen, 10, True);
-  Function_Add('sprite_add_from_screen', F_SpriteAddFromScreen, 5, True);
-  Function_Add('sprite_create_from_surface', F_SpriteCreateFromSurface, 11, True);
-  Function_Add('sprite_add_from_surface', F_SpriteAddFromSurface, 6, True);
-  Function_Add('sprite_add', F_SpriteAdd, 8, True);
-  Function_Add('sprite_replace', F_SpriteReplace, 9, True);
-  Function_Add('sprite_add_alpha', F_SpriteAddAlpha, 6, True);
-  Function_Add('sprite_replace_alpha', F_SpriteReplaceAlpha, 7, True);
+  Function_Add('sprite_create_from_screen', F_SpriteCreateFromScreen, 8, True);
+  Function_Add('sprite_add_from_screen', F_SpriteAddFromScreen, 7, True);
+  Function_Add('sprite_create_from_surface', F_SpriteCreateFromSurface, 9, True);
+  Function_Add('sprite_add_from_surface', F_SpriteAddFromSurface, 8, True);
+  Function_Add('sprite_add', F_SpriteAdd, 6, True);
+  Function_Add('sprite_add_sprite', F_SpriteAddSprite, 1, True);
+  Function_Add('sprite_replace', F_SpriteReplace, 7, True);
+  Function_Add('sprite_replace_sprite', F_SpriteReplaceSprite, 2, True);
   Function_Add('sprite_delete', F_SpriteDelete, 1, True);
   Function_Add('sprite_duplicate', F_SpriteDuplicate, 1, True);
   Function_Add('sprite_assign', F_SpriteAssign, 2, True);
   Function_Add('sprite_merge', F_SpriteMerge, 2, True);
   Function_Add('sprite_save', F_SpriteSave, 3, True);
+  Function_Add('sprite_save_strip', F_SpriteSaveStrip, 2, True);
 
   Function_Add('background_name', F_BackgroundGetName, 1, False);
   Function_Add('background_exists', F_BackgroundExists, 1, False);
   Function_Add('background_get_name', F_BackgroundGetName, 1, False);
   Function_Add('background_get_width', F_BackgroundGetWidth, 1, False);
   Function_Add('background_get_height', F_BackgroundGetHeight, 1, False);
-  Function_Add('background_get_transparent', F_BackgroundGetTransparent, 1, False);
-  Function_Add('background_get_smooth', F_BackgroundGetSmooth, 1, False);
-  Function_Add('background_get_preload', F_BackgroundGetPreload, 1, False);
   Function_Add('background_set_alpha_from_background', F_BackgroundSetAlphaFromBackground, 2, True);
-  Function_Add('background_create_from_screen', F_BackgroundCreateFromScreen, 7, True);
-  Function_Add('background_create_from_surface', F_BackgroundCreateFromSurface, 8, True);
-  Function_Add('background_create_color', F_BackgroundCreateColor, 4, True);
-  Function_Add('background_create_gradient', F_BackgroundCreateGradient, 6, True);
-  Function_Add('background_add', F_BackgroundAdd, 4, True);
-  Function_Add('background_replace', F_BackgroundReplace, 5, True);
-  Function_Add('background_add_alpha', F_BackgroundAddAlpha, 2, True);
-  Function_Add('background_replace_alpha', F_BackgroundReplaceAlpha, 3, True);
+  Function_Add('background_create_from_screen', F_BackgroundCreateFromScreen, 6, True);
+  Function_Add('background_create_from_surface', F_BackgroundCreateFromSurface, 7, True);
+  Function_Add('background_create_color', F_BackgroundCreateColor, 3, True);
+  Function_Add('background_create_gradient', F_BackgroundCreateGradient, 5, True);
+  Function_Add('background_add', F_BackgroundAdd, 3, True);
+  Function_Add('background_add_background', F_BackgroundAddBackground, 1, True);
+  Function_Add('background_replace', F_BackgroundReplace, 4, True);
+  Function_Add('background_replace_background', F_BackgroundReplaceBackground, 2, True);
   Function_Add('background_delete', F_BackgroundDelete, 1, True);
   Function_Add('background_duplicate', F_BackgroundDuplicate, 1, True);
   Function_Add('background_assign', F_BackgroundAssign, 2, True);
@@ -2351,6 +2266,7 @@ begin
   Function_Add('timeline_get_name', F_TimeLineGetName, 1, False);
   Function_Add('timeline_add', F_TimeLineAdd, 0, True);
   Function_Add('timeline_delete', F_TimeLineDelete, 1, True);
+  Function_Add('timeline_clear', F_TimeLineClear, 1, True);
   Function_Add('timeline_moment_clear', F_TimeLineMomentClear, 2, True);
   Function_Add('timeline_moment_add', F_TimeLineMomentAdd, 3, True);
 

@@ -33,7 +33,7 @@ function Variable_Global_GetVar(ind, arrind: Integer; var val: RValue): Boolean;
 procedure Variable_Global_SaveToStream(s: CStream);
 procedure Variable_Global_LoadFromStream(s: CStream);
 
-procedure Variable_BuiltIn_Add(name: string; getr: TGetVarRoutine; setr: TSetVarRoutine; canw: Boolean);
+function Variable_BuiltIn_Add(name: string; getr: TGetVarRoutine; setr: TSetVarRoutine; canw: Boolean): Integer;
 function Variable_BuiltIn_Find(name: string): Integer;
 function Variable_BuiltIn_Find_Name(ind: Integer): string;
 
@@ -127,8 +127,9 @@ begin
   end;
 end;
 
-procedure Variable_BuiltIn_Add(name: string; getr: TGetVarRoutine; setr: TSetVarRoutine; canw: Boolean);
+function Variable_BuiltIn_Add(name: string; getr: TGetVarRoutine; setr: TSetVarRoutine; canw: Boolean): Integer;
 begin
+  Result := -1;
   if BuiltIn_Numb = 500 then
   begin
     ShowMessage('INTERNAL ERROR: Adding too many variables');
@@ -139,6 +140,7 @@ begin
   BuiltIn_Variables[BuiltIn_Numb - 1].getroutine := getr;
   BuiltIn_Variables[BuiltIn_Numb - 1].setroutine := setr;
   BuiltIn_Variables[BuiltIn_Numb - 1].canwrite := canw;
+  Result := BuiltIn_Numb - 1;
 end;
 
 function Variable_BuiltIn_Find(name: string): Integer;

@@ -79,7 +79,7 @@ var
   Circ_Steps: Integer;
   Circ_Cos: array[0..64] of Real;
   Circ_Sin: array[0..64] of Real;
-  Prim_V: array[0..1000] of TPrimVertex;
+  Prim_V: array[0..31999] of TPrimVertex;
 
 procedure GR_Draw_Set_Color(col: TColor);
 begin
@@ -765,7 +765,7 @@ end;
 
 procedure GR_Draw_Vertex(x, y: Real);
 begin
-  if Prim_Numb <= 1000 then
+  if Prim_Numb < 32000 then
   begin
     Prim_V[Prim_Numb].x := x;
     Prim_V[Prim_Numb].y := y;
@@ -779,7 +779,7 @@ end;
 
 procedure GR_Draw_Vertex_Color(x, y: Real; col: TColor; alpha: Real);
 begin
-  if Prim_Numb <= 1000 then
+  if Prim_Numb < 32000 then
   begin
     Prim_V[Prim_Numb].x := x;
     Prim_V[Prim_Numb].y := y;
@@ -793,7 +793,7 @@ end;
 
 procedure GR_Draw_Vertex_Texture(x, y, u, v: Real);
 begin
-  if Prim_Numb <= 1000 then
+  if Prim_Numb < 32000 then
   begin
     Prim_V[Prim_Numb].x := x;
     Prim_V[Prim_Numb].y := y;
@@ -807,7 +807,7 @@ end;
 
 procedure GR_Draw_Vertex_Texture_Color(x, y, u, v: Real; col: TColor; alpha: Real);
 begin
-  if Prim_Numb <= 1000 then
+  if Prim_Numb < 32000 then
   begin
     Prim_V[Prim_Numb].x := x;
     Prim_V[Prim_Numb].y := y;

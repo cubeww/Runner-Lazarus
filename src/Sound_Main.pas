@@ -44,26 +44,30 @@ end;
 function Sound_Load(s: CStream): Boolean;
 var
   i: Integer;
-  hasItem: Boolean;
+  sc: CStream;
 begin
   Result := False;
   Sound_Init;
-  if s.ReadInteger = 400 then
+  if s.ReadInteger = 800 then
   begin
     Number := s.ReadInteger;
     SetLength(Items, Number);
     SetLength(Names, Number);
     for i := 0 to Number - 1 do
     begin
-      hasItem := s.ReadBoolean;
-      Items[i] := nil;
-      Names[i] := '';
-      if hasItem then
-      begin
-        Names[i] := s.ReadString;
-        Items[i] := CSound.Create;
-        if not Items[i].LoadFromStream(s) then
-          Exit;
+      sc := s.ReadStreamC;
+      try
+        Items[i] := nil;
+        Names[i] := '';
+        if sc.ReadBoolean then
+        begin
+          Names[i] := sc.ReadString;
+          Items[i] := CSound.Create;
+          if not Items[i].LoadFromStream(sc) then
+            Exit;
+        end;
+      finally
+        sc.Free;
       end;
     end;
     Result := True;

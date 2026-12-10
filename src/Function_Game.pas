@@ -13,7 +13,8 @@ uses
   Code_Main, Code_Function, Code_Error,
   Instance_Class, Object_Class, Sprite_Main, Path_Main,
   Room_Class, Room_Main, Event_Main, Run_Global, Run_Command,
-  Motion_Potential, Motion_Grid, Graphics_Transition, Support_Various;
+  Motion_Potential, Motion_Grid, Graphics_Transition, Support_Various,
+  Variable_BuiltIn, Graphics_OpenGL;
 
 function F_MoveRandom(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
@@ -1092,6 +1093,80 @@ begin
   Timing_Sleep(Round(1000.0 * args[0].val));
 end;
 
+function F_YoYoGetPlatform(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := OS_Type;
+end;
+
+function F_YoYoGetDevice(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := OS_Device;
+end;
+
+function F_YoYoOpenURL(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0.0;
+end;
+
+function F_YoYoOpenURLExt(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0.0;
+end;
+
+function F_YoYoOpenURLFull(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0.0;
+end;
+
+function F_YoYoGetDomain(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_STRING;
+  Result.str := 'unknown';
+end;
+
+function F_YoYoGetTimer(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0.0;
+end;
+
+function F_YoYoAddVirtualKey(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0.0;
+end;
+
+function F_YoYoDeleteVirtualKey(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0.0;
+end;
+
+function F_YoYoShowVirtualKey(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0.0;
+end;
+
+function F_YoYoHideVirtualKey(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0.0;
+end;
+
+function F_YoYoEnableAlphaBlend(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0.0;
+  if (numb = 1) and (args[0].kind = VALUE_REAL) then
+    GR_D3D_Set_AlphaBlend(args[0].val > 0.5);
+end;
+
 procedure InitGameFunctions;
 begin
   Function_Add('move_random', F_MoveRandom, 2, False);
@@ -1175,6 +1250,19 @@ begin
   Function_Add('transition_define', F_TransitionDefine, 2, True);
   Function_Add('transition_exists', F_TransitionExists, 1, True);
   Function_Add('sleep', F_Sleep, 1, False);
+
+  Function_Add('YoYo_GetPlatform', F_YoYoGetPlatform, 0, False);
+  Function_Add('YoYo_GetDevice', F_YoYoGetDevice, 0, False);
+  Function_Add('YoYo_OpenURL', F_YoYoOpenURL, 1, False);
+  Function_Add('YoYo_OpenURL_ext', F_YoYoOpenURLExt, 2, False);
+  Function_Add('YoYo_OpenURL_full', F_YoYoOpenURLFull, 3, False);
+  Function_Add('YoYo_GetDomain', F_YoYoGetDomain, 0, False);
+  Function_Add('YoYo_GetTimer', F_YoYoGetTimer, 0, False);
+  Function_Add('YoYo_AddVirtualKey', F_YoYoAddVirtualKey, 5, False);
+  Function_Add('YoYo_DeleteVirtualKey', F_YoYoDeleteVirtualKey, 1, False);
+  Function_Add('YoYo_ShowVirtualKey', F_YoYoShowVirtualKey, 1, False);
+  Function_Add('YoYo_HideVirtualKey', F_YoYoHideVirtualKey, 1, False);
+  Function_Add('YoYo_EnableAlphaBlend', F_YoYoEnableAlphaBlend, 1, False);
 end;
 
 initialization

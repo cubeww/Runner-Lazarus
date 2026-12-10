@@ -8,7 +8,7 @@ uses
   Math, Graphics;
 
 const
-  MAX_VERTICES = 1000;
+  MAX_VERTICES = 32000;
   MAX_MATRIX_STACK = 1000;
 
 type
@@ -105,6 +105,7 @@ function GR_3D_Transform_Stack_Pop: Boolean;
 function GR_3D_Transform_Stack_Top: Boolean;
 function GR_3D_Transform_Stack_Discard: Boolean;
 
+procedure GR_3D_Light_Define_Ambient(col: TColor);
 procedure GR_3D_Light_Define_Direction(ind: Integer; dx, dy, dz: Real; col: TColor);
 procedure GR_3D_Light_Define_Point(ind: Integer; x, y, z, range: Real; col: TColor);
 procedure GR_3D_Light_Enable(ind: Integer; enable: Boolean);
@@ -715,6 +716,17 @@ begin
     Dec(MStackTop);
     Result := True;
   end;
+end;
+
+procedure GR_3D_Light_Define_Ambient(col: TColor);
+var
+  c: array[0..3] of Single;
+begin
+  c[0] := Byte(col) / 255.0;
+  c[1] := Byte(col shr 8) / 255.0;
+  c[2] := Byte(col shr 16) / 255.0;
+  c[3] := 1.0;
+  glLightModelfv(GL_LIGHT_MODEL_AMBIENT, @c[0]);
 end;
 
 procedure GR_3D_Light_Define_Direction(ind: Integer; dx, dy, dz: Real; col: TColor);

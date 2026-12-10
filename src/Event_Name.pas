@@ -15,6 +15,9 @@ function Get_Event_Name(evtype, evnumb: Integer): string;
 
 implementation
 
+uses
+  Trigger_Main;
+
 function StepToStr(numb: Integer): string;
 begin
   Result := '<unknown>';
@@ -184,6 +187,7 @@ begin
     8: Result := 'Draw Event';
     9: Result := 'Key Press Event for ' + KeyToStr(evnumb) + ' Key';
     10: Result := 'Key Release Event for ' + KeyToStr(evnumb) + ' Key';
+    11: Result := 'Trigger Event: ' + Trigger_Name(evnumb);
   end;
 end;
 

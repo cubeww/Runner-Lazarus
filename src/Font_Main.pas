@@ -45,26 +45,30 @@ end;
 function Font_Load(str: CStream): Boolean;
 var
   i: Integer;
-  exists: Boolean;
+  sc: CStream;
 begin
   Result := False;
   Font_Init;
-  if str.ReadInteger = 540 then
+  if str.ReadInteger = 800 then
   begin
     Number := str.ReadInteger;
     SetLength(Items, Number);
     SetLength(Names, Number);
     for i := 0 to Number - 1 do
     begin
-      exists := str.ReadBoolean;
-      Items[i] := nil;
-      Names[i] := '';
-      if exists then
-      begin
-        Names[i] := str.ReadString;
-        Items[i] := CFont.Create;
-        if not Items[i].LoadFromStream(str) then
-          Exit;
+      sc := str.ReadStreamC;
+      try
+        Items[i] := nil;
+        Names[i] := '';
+        if sc.ReadBoolean then
+        begin
+          Names[i] := sc.ReadString;
+          Items[i] := CFont.Create;
+          if not Items[i].LoadFromStream(sc) then
+            Exit;
+        end;
+      finally
+        sc.Free;
       end;
     end;
     Result := True;

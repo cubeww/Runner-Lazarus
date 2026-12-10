@@ -45,11 +45,12 @@ end;
 function F_FileBinOpen(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
   fname: string;
-  i, mode: Integer;
+  i: Integer;
+  mode: Int64;
+  oldMode: Byte;
 begin
   Result.kind := VALUE_REAL;
   Result.val := -1;
-  fname := NormalizePath(args[0].str);
   i := 1;
   while (i <= 32) and BFileStatus[i] do
     Inc(i);
@@ -60,26 +61,34 @@ begin
   end;
   mode := Round(args[1].val);
   if Secure_Mode and (mode <> 0) and
-     ((Pos('\', fname) <> 0) or (Pos('/', fname) <> 0)) then
+     ((Pos('\', args[0].str) <> 0) or (Pos('/', args[0].str) <> 0)) then
   begin
-    Error_Show_Action('In secure mode you cannot write file ' + fname, False);
+    Error_Show_Action('In secure mode you cannot write file ' + args[0].str, False);
     Exit;
   end;
-  if mode = 0 then
-    FileMode := 0
-  else if mode = 1 then
-    FileMode := 1
-  else
-    FileMode := 2;
+  fname := NormalizePath(args[0].str);
+  oldMode := FileMode;
   try
-    AssignFile(BinFiles[i], fname);
-    if FileExists(fname) then
-      Reset(BinFiles[i])
+    // Delphi FileMode 0/1/2 uses fmShareCompat = FILE_SHARE_READ | FILE_SHARE_WRITE,
+    // whereas FPC maps fmShareCompat to FILE_SHARE_READ only; use fmShareDenyNone to match GM 8.1.
+    if mode = 0 then
+      FileMode := fmOpenRead or fmShareDenyNone
+    else if mode = 1 then
+      FileMode := fmOpenWrite or fmShareDenyNone
     else
-      Rewrite(BinFiles[i]);
-  except
-    Error_Show_Action('Error opening binary file.', False);
-    Exit;
+      FileMode := fmOpenReadWrite or fmShareDenyNone;
+    try
+      AssignFile(BinFiles[i], fname);
+      if FileExists(fname) then
+        Reset(BinFiles[i])
+      else
+        Rewrite(BinFiles[i]);
+    except
+      Error_Show_Action('Error opening binary file.', False);
+      Exit;
+    end;
+  finally
+    FileMode := oldMode;
   end;
   BFileStatus[i] := True;
   Result.val := i;
@@ -87,7 +96,8 @@ end;
 
 function F_FileBinRewrite(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
-  ind: Integer;
+  ind: Int64;
+  oldMode: Byte;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0;
@@ -97,16 +107,22 @@ begin
     Error_Show_Action('Trying to rewrite unopened file.', False);
     Exit;
   end;
+  oldMode := FileMode;
   try
-    Rewrite(BinFiles[ind]);
-  except
-    Error_Show_Action('Error rewriting file.', False);
+    FileMode := fmOpenReadWrite or fmShareDenyNone;
+    try
+      Rewrite(BinFiles[ind]);
+    except
+      Error_Show_Action('Error rewriting file.', False);
+    end;
+  finally
+    FileMode := oldMode;
   end;
 end;
 
 function F_FileBinClose(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
-  ind: Integer;
+  ind: Int64;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0;
@@ -126,7 +142,7 @@ end;
 
 function F_FileBinSeek(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
-  ind: Integer;
+  ind: Int64;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0;
@@ -145,7 +161,7 @@ end;
 
 function F_FileBinSize(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
-  ind: Integer;
+  ind: Int64;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0;
@@ -164,7 +180,7 @@ end;
 
 function F_FileBinPosition(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
-  ind: Integer;
+  ind: Int64;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0;
@@ -183,7 +199,7 @@ end;
 
 function F_FileBinReadByte(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
-  ind: Integer;
+  ind: Int64;
   b: Byte;
 begin
   Result.kind := VALUE_REAL;
@@ -204,7 +220,7 @@ end;
 
 function F_FileBinWriteByte(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
-  ind: Integer;
+  ind: Int64;
   b: Byte;
 begin
   Result.kind := VALUE_REAL;
@@ -216,7 +232,7 @@ begin
     Exit;
   end;
   try
-    b := Byte(Round(args[1].val));
+    b := Byte(Round(args[1].val) and $FF);
     Write(BinFiles[ind], b);
   except
     Error_Show_Action('Error writing byte.', False);
@@ -231,6 +247,90 @@ begin
     FileStatus[i] := 0;
 end;
 
+function ReadTextReal(var f: TextFile): Double;
+var
+  ch: AnsiChar;
+  denom, val: Double;
+  sign: Integer;
+  started: Boolean;
+begin
+  denom := 1.0;
+  val := 0.0;
+  sign := 1;
+  started := False;
+  while (not Eof(f)) and (not Eoln(f)) do
+  begin
+    Read(f, ch);
+    if ((ch = ' ') or (ch = #9)) and (not started) then
+      Continue;
+    if (ch = '-') and (not started) then
+    begin
+      sign := -1;
+      started := False;
+    end
+    else if (ch >= '0') and (ch <= '9') then
+    begin
+      started := True;
+      if denom = 1.0 then
+        val := 10.0 * val + (Ord(ch) - 48)
+      else
+      begin
+        val := val + (Ord(ch) - 48) / denom;
+        denom := denom * 10.0;
+      end;
+    end
+    else if ((ch = ',') or (ch = '.')) and (denom = 1.0) then
+    begin
+      denom := 10.0;
+      started := False;
+    end
+    else
+      Break;
+  end;
+  Result := sign * val;
+end;
+
+function FormatTextReal(v: Double): string;
+var
+  prefix: string;
+  intPart: Int64;
+  fracPart: Integer;
+  fs: TFormatSettings;
+begin
+  if IsNan(v) or IsInfinite(v) then
+  begin
+    Result := ' 0';
+    Exit;
+  end;
+  if v < 0.0 then
+  begin
+    prefix := ' -';
+    v := -v;
+  end
+  else
+    prefix := ' ';
+  if v < 9000000000000000000.0 then
+  begin
+    intPart := Trunc(v);
+    Result := prefix + IntToStr(intPart);
+    fracPart := Trunc((v - intPart) * 1000000.0);
+    if fracPart <> 0 then
+      Result := Result + '.'
+        + IntToStr((fracPart mod 1000000) div 100000)
+        + IntToStr((fracPart mod 100000) div 10000)
+        + IntToStr((fracPart mod 10000) div 1000)
+        + IntToStr((fracPart mod 1000) div 100)
+        + IntToStr((fracPart mod 100) div 10)
+        + IntToStr(fracPart mod 10);
+  end
+  else
+  begin
+    fs := DefaultFormatSettings;
+    fs.DecimalSeparator := '.';
+    Result := prefix + FloatToStr(v, fs);
+  end;
+end;
+
 function F_FileTextOpenRead(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
   fname: string;
@@ -238,7 +338,6 @@ var
 begin
   Result.kind := VALUE_REAL;
   Result.val := -1;
-  fname := NormalizePath(args[0].str);
   i := 1;
   while (i <= 32) and (FileStatus[i] <> 0) do
     Inc(i);
@@ -247,10 +346,12 @@ begin
     Error_Show_Action('Cannot open another file (maximum exceeded).', False);
     Exit;
   end;
+  fname := NormalizePath(args[0].str);
   if FileExists(fname) then
   begin
     try
       AssignFile(TextFiles[i], fname);
+      SetTextCodePage(TextFiles[i], CP_UTF8);
       Reset(TextFiles[i]);
     except
       Error_Show_Action('Error opening file for reading.', False);
@@ -268,7 +369,6 @@ var
 begin
   Result.kind := VALUE_REAL;
   Result.val := -1;
-  fname := NormalizePath(args[0].str);
   i := 1;
   while (i <= 32) and (FileStatus[i] <> 0) do
     Inc(i);
@@ -277,13 +377,15 @@ begin
     Error_Show_Action('Cannot open another file (maximum exceeded).', False);
     Exit;
   end;
-  if Secure_Mode and ((Pos('\', fname) <> 0) or (Pos('/', fname) <> 0)) then
+  if Secure_Mode and ((Pos('\', args[0].str) <> 0) or (Pos('/', args[0].str) <> 0)) then
   begin
-    Error_Show_Action('In secure mode you cannot write file ' + fname, False);
+    Error_Show_Action('In secure mode you cannot write file ' + args[0].str, False);
     Exit;
   end;
+  fname := NormalizePath(args[0].str);
   try
     AssignFile(TextFiles[i], fname);
+    SetTextCodePage(TextFiles[i], CP_UTF8);
     Rewrite(TextFiles[i]);
   except
     Error_Show_Action('Error opening file for writing.', False);
@@ -300,7 +402,6 @@ var
 begin
   Result.kind := VALUE_REAL;
   Result.val := -1;
-  fname := NormalizePath(args[0].str);
   i := 1;
   while (i <= 32) and (FileStatus[i] <> 0) do
     Inc(i);
@@ -309,13 +410,15 @@ begin
     Error_Show_Action('Cannot open another file (maximum exceeded).', False);
     Exit;
   end;
-  if Secure_Mode and ((Pos('\', fname) <> 0) or (Pos('/', fname) <> 0)) then
+  if Secure_Mode and ((Pos('\', args[0].str) <> 0) or (Pos('/', args[0].str) <> 0)) then
   begin
-    Error_Show_Action('In secure mode you cannot append to file ' + fname, False);
+    Error_Show_Action('In secure mode you cannot append to file ' + args[0].str, False);
     Exit;
   end;
+  fname := NormalizePath(args[0].str);
   try
     AssignFile(TextFiles[i], fname);
+    SetTextCodePage(TextFiles[i], CP_UTF8);
     if FileExists(fname) then
       Append(TextFiles[i])
     else
@@ -330,7 +433,7 @@ end;
 
 function F_FileTextClose(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
-  ind: Integer;
+  ind: Int64;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0;
@@ -353,7 +456,7 @@ end;
 
 function F_FileTextEof(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
-  ind: Integer;
+  ind: Int64;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0;
@@ -366,9 +469,24 @@ begin
   Result.val := Ord(Eof(TextFiles[ind]));
 end;
 
+function F_FileTextEoln(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  ind: Int64;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0;
+  ind := Round(args[0].val);
+  if (ind <= 0) or (ind > 32) or (FileStatus[ind] <> 1) then
+  begin
+    Error_Show_Action('File is not opened for reading.', False);
+    Exit;
+  end;
+  Result.val := Ord(Eoln(TextFiles[ind]));
+end;
+
 function F_FileTextReadString(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
-  ind: Integer;
+  ind: Int64;
 begin
   Result.kind := VALUE_STRING;
   Result.str := '';
@@ -387,8 +505,7 @@ end;
 
 function F_FileTextReadReal(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
-  ind: Integer;
-  v: Double;
+  ind: Int64;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0;
@@ -399,8 +516,7 @@ begin
     Exit;
   end;
   try
-    Read(TextFiles[ind], v);
-    Result.val := v;
+    Result.val := ReadTextReal(TextFiles[ind]);
   except
     Error_Show_Action('Error reading real.', False);
   end;
@@ -408,7 +524,7 @@ end;
 
 function F_FileTextReadln(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
-  ind: Integer;
+  ind: Int64;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0;
@@ -427,7 +543,7 @@ end;
 
 function F_FileTextWriteString(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
-  ind: Integer;
+  ind: Int64;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0;
@@ -438,11 +554,12 @@ begin
     Exit;
   end;
   Write(TextFiles[ind], args[1].str);
+  Flush(TextFiles[ind]);
 end;
 
 function F_FileTextWriteReal(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
-  ind: Integer;
+  ind: Int64;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0;
@@ -452,12 +569,13 @@ begin
     Error_Show_Action('File is not opened for reading.', False);
     Exit;
   end;
-  Write(TextFiles[ind], ' ' + FloatToStrF(args[1].val, ffFixed, 10, 4));
+  Write(TextFiles[ind], FormatTextReal(args[1].val));
+  Flush(TextFiles[ind]);
 end;
 
 function F_FileTextWriteln(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
-  ind: Integer;
+  ind: Int64;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0;
@@ -476,14 +594,15 @@ var
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0;
-  fname := NormalizePath(args[0].str);
   if FileStatus[0] <> 0 then
     CloseFile(TextFiles[0]);
   FileStatus[0] := 0;
+  fname := NormalizePath(args[0].str);
   if FileExists(fname) then
   begin
     try
       AssignFile(TextFiles[0], fname);
+      SetTextCodePage(TextFiles[0], CP_UTF8);
       Reset(TextFiles[0]);
     except
       Error_Show_Action('Error opening file for reading.', False);
@@ -499,17 +618,18 @@ var
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0;
-  fname := NormalizePath(args[0].str);
   if FileStatus[0] <> 0 then
     CloseFile(TextFiles[0]);
   FileStatus[0] := 0;
-  if Secure_Mode and ((Pos('\', fname) <> 0) or (Pos('/', fname) <> 0)) then
+  if Secure_Mode and ((Pos('\', args[0].str) <> 0) or (Pos('/', args[0].str) <> 0)) then
   begin
-    Error_Show_Action('In secure mode you cannot write file ' + fname, False);
+    Error_Show_Action('In secure mode you cannot write file ' + args[0].str, False);
     Exit;
   end;
+  fname := NormalizePath(args[0].str);
   try
     AssignFile(TextFiles[0], fname);
+    SetTextCodePage(TextFiles[0], CP_UTF8);
     Rewrite(TextFiles[0]);
   except
     Error_Show_Action('Error opening file for writing.', False);
@@ -524,17 +644,18 @@ var
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0;
-  fname := NormalizePath(args[0].str);
   if FileStatus[0] <> 0 then
     CloseFile(TextFiles[0]);
   FileStatus[0] := 0;
-  if Secure_Mode and ((Pos('\', fname) <> 0) or (Pos('/', fname) <> 0)) then
+  if Secure_Mode and ((Pos('\', args[0].str) <> 0) or (Pos('/', args[0].str) <> 0)) then
   begin
-    Error_Show_Action('In secure mode you cannot append to file ' + fname, False);
+    Error_Show_Action('In secure mode you cannot append to file ' + args[0].str, False);
     Exit;
   end;
+  fname := NormalizePath(args[0].str);
   try
     AssignFile(TextFiles[0], fname);
+    SetTextCodePage(TextFiles[0], CP_UTF8);
     if FileExists(fname) then
       Append(TextFiles[0])
     else
@@ -573,6 +694,18 @@ begin
   Result.val := Ord(Eof(TextFiles[0]));
 end;
 
+function F_FileEoln(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0;
+  if FileStatus[0] <> 1 then
+  begin
+    Error_Show_Action('File is not opened for reading.', False);
+    Exit;
+  end;
+  Result.val := Ord(Eoln(TextFiles[0]));
+end;
+
 function F_FileReadString(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin
   Result.kind := VALUE_STRING;
@@ -590,8 +723,6 @@ begin
 end;
 
 function F_FileReadReal(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
-var
-  v: Double;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0;
@@ -601,10 +732,9 @@ begin
     Exit;
   end;
   try
-    Read(TextFiles[0], v);
-    Result.val := v;
+    Result.val := ReadTextReal(TextFiles[0]);
   except
-    Error_Show_Action('Error reading read.', False);
+    Error_Show_Action('Error reading real.', False);
   end;
 end;
 
@@ -634,6 +764,7 @@ begin
     Exit;
   end;
   Write(TextFiles[0], args[0].str);
+  Flush(TextFiles[0]);
 end;
 
 function F_FileWriteReal(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -645,7 +776,8 @@ begin
     Error_Show_Action('File not opened for writing.', False);
     Exit;
   end;
-  Write(TextFiles[0], ' ' + FloatToStrF(args[0].val, ffFixed, 10, 4));
+  Write(TextFiles[0], FormatTextReal(args[0].val));
+  Flush(TextFiles[0]);
 end;
 
 function F_FileWriteln(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -962,6 +1094,40 @@ function F_EnvironmentGetVariable(inst, other: CInstance; numb: Integer; args: a
 begin
   Result.kind := VALUE_STRING;
   Result.str := GetEnvironmentVariable(args[0].str);
+end;
+
+function F_DiskFree(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  s: string;
+  drv: Byte;
+begin
+  Result.kind := VALUE_REAL;
+  if (numb = 0) or (Length(args[0].str) = 0) then
+    s := GetCurrentDir
+  else
+    s := UpperCase(args[0].str);
+  if Length(s) > 0 then
+    drv := Byte(Ord(UpCase(s[1])) - Ord('@'))
+  else
+    drv := 0;
+  Result.val := SysUtils.DiskFree(drv);
+end;
+
+function F_DiskSize(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  s: string;
+  drv: Byte;
+begin
+  Result.kind := VALUE_REAL;
+  if (numb = 0) or (Length(args[0].str) = 0) then
+    s := GetCurrentDir
+  else
+    s := UpperCase(args[0].str);
+  if Length(s) > 0 then
+    drv := Byte(Ord(UpCase(s[1])) - Ord('@'))
+  else
+    drv := 0;
+  Result.val := SysUtils.DiskSize(drv);
 end;
 
 function F_RegistryReadString(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -1408,7 +1574,7 @@ begin
   Secure_Mode := False;
   reg := TRegistry.Create;
   try
-    key := '\Software\Game Maker\Version 7\Preferences';
+    key := '\Software\Game Maker\Version 8.1\Preferences';
     if reg.KeyExists(key) then
     begin
       if reg.OpenKey(key, True) then
@@ -1448,6 +1614,7 @@ begin
   Function_Add('file_text_read_real', F_FileTextReadReal, 1, False);
   Function_Add('file_text_readln', F_FileTextReadln, 1, False);
   Function_Add('file_text_eof', F_FileTextEof, 1, False);
+  Function_Add('file_text_eoln', F_FileTextEoln, 1, False);
   Function_Add('file_text_write_string', F_FileTextWriteString, 2, False);
   Function_Add('file_text_write_real', F_FileTextWriteReal, 2, False);
   Function_Add('file_text_writeln', F_FileTextWriteln, 1, False);
@@ -1460,6 +1627,7 @@ begin
   Function_Add('file_read_real', F_FileReadReal, 0, False);
   Function_Add('file_readln', F_FileReadln, 0, False);
   Function_Add('file_eof', F_FileEof, 0, False);
+  Function_Add('file_eoln', F_FileEoln, 0, False);
   Function_Add('file_write_string', F_FileWriteString, 1, False);
   Function_Add('file_write_real', F_FileWriteReal, 1, False);
   Function_Add('file_writeln', F_FileWriteln, 0, False);
@@ -1491,6 +1659,8 @@ begin
   Function_Add('parameter_count', F_ParameterCount, 0, False);
   Function_Add('parameter_string', F_ParameterString, 1, False);
   Function_Add('environment_get_variable', F_EnvironmentGetVariable, 1, False);
+  Function_Add('disk_free', F_DiskFree, -1, False);
+  Function_Add('disk_size', F_DiskSize, -1, False);
 
   Function_Add('registry_write_string', F_RegistryWriteString, 2, False);
   Function_Add('registry_write_real', F_RegistryWriteReal, 2, False);

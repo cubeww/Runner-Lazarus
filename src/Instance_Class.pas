@@ -21,7 +21,6 @@ type
     i_imageblend: LongWord;             // +60
     i_maskindex: Integer;               // +64
     i_depth: Real;                      // +68
-    i_precise: Boolean;                 // +76
     i_x: Real;                          // +80
     i_y: Real;                          // +88
     i_xstart: Real;                     // +96
@@ -54,10 +53,12 @@ type
     i_pathend: Integer;                 // +312
     i_pathxstart: Real;                 // +316
     i_pathystart: Real;                 // +324
-    i_timelineindex: Integer;           // +332
-    i_timelineposition: Real;           // +336
-    i_timelinespeed: Real;              // +344
-    i_initcode: string;                 // +352
+    i_timelineindex: Integer;           // +336
+    i_timelineposition: Real;           // +344
+    i_timelinespeed: Real;              // +352
+    i_timeline_running: Boolean;        // +360
+    i_timeline_loop: Boolean;           // +361
+    i_initcode: string;                 // +364
 
     procedure Compute_BoundingBox;
     procedure Compute_Speed1;
@@ -135,7 +136,6 @@ begin
   if spr = nil then
   begin
     i_bbox := Rect(-100000, -100000, -100000, -100000);
-    i_precise := False;
     Exit;
   end;
 
@@ -158,7 +158,6 @@ begin
       i_bbox.Top := i_bbox.Bottom;
       i_bbox.Bottom := t;
     end;
-    i_precise := spr.i_colcheck;
   end
   else
   begin
@@ -175,7 +174,6 @@ begin
     i_bbox.Right := Round(i_x + Max(xmin * cc, xmax * cc) + Max(ymin * ss, ymax * ss));
     i_bbox.Top := Round(i_y + Min(ymin * cc, ymax * cc) - Max(xmin * ss, xmax * ss));
     i_bbox.Bottom := Round(i_y + Max(ymin * cc, ymax * cc) - Min(xmin * ss, xmax * ss));
-    i_precise := spr.i_colcheck;
   end;
 end;
 
@@ -410,6 +408,8 @@ begin
   i_timelineindex := -1;
   i_timelineposition := 0.0;
   i_timelinespeed := 1.0;
+  i_timeline_running := False;
+  i_timeline_loop := False;
   i_initcode := '';
 end;
 
@@ -428,7 +428,6 @@ begin
   i_imageblend := inst.i_imageblend;
   i_maskindex := inst.i_maskindex;
   i_depth := inst.i_depth;
-  i_precise := inst.i_precise;
   i_x := inst.i_x;
   i_y := inst.i_y;
   i_xstart := inst.i_xstart;
@@ -463,6 +462,8 @@ begin
   i_timelineindex := inst.i_timelineindex;
   i_timelineposition := inst.i_timelineposition;
   i_timelinespeed := inst.i_timelinespeed;
+  i_timeline_running := inst.i_timeline_running;
+  i_timeline_loop := inst.i_timeline_loop;
   i_initcode := inst.i_initcode;
 end;
 
@@ -487,7 +488,6 @@ begin
   s.WriteInteger(Integer(i_imageblend));
   s.WriteInteger(i_maskindex);
   s.WriteReal(i_depth);
-  s.WriteBoolean(i_precise);
   s.WriteReal(i_x);
   s.WriteReal(i_y);
   s.WriteReal(i_xstart);
@@ -525,6 +525,8 @@ begin
   s.WriteInteger(i_timelineindex);
   s.WriteReal(i_timelineposition);
   s.WriteReal(i_timelinespeed);
+  s.WriteBoolean(i_timeline_running);
+  s.WriteBoolean(i_timeline_loop);
   s.WriteString(i_initcode);
   i_vars.SaveToStream(s);
 end;
@@ -544,7 +546,6 @@ begin
   i_imageblend := LongWord(s.ReadInteger);
   i_maskindex := s.ReadInteger;
   i_depth := s.ReadReal;
-  i_precise := s.ReadBoolean;
   i_x := s.ReadReal;
   i_y := s.ReadReal;
   i_xstart := s.ReadReal;
@@ -583,6 +584,8 @@ begin
   i_timelineindex := s.ReadInteger;
   i_timelineposition := s.ReadReal;
   i_timelinespeed := s.ReadReal;
+  i_timeline_running := s.ReadBoolean;
+  i_timeline_loop := s.ReadBoolean;
   i_initcode := s.ReadString;
   i_vars.LoadFromStream(s);
 end;
@@ -755,7 +758,7 @@ begin
   if i_marked then
     Exit;
 
-  if prec and i_precise then
+  if prec then
   begin
     if i_maskindex >= 0 then
       spr := Sprite_Data(i_maskindex)
@@ -784,7 +787,7 @@ begin
   if Max(y1, y2) < i_bbox.Top then Exit;
   if i_marked then Exit;
 
-  if prec and i_precise then
+  if prec then
   begin
     if i_maskindex >= 0 then
       spr := Sprite_Data(i_maskindex)
@@ -837,7 +840,7 @@ begin
      InEll(r, i_bbox.Right, i_bbox.Top) or
      InEll(r, i_bbox.Right, i_bbox.Bottom) then
   begin
-    if prec and i_precise then
+    if prec then
     begin
       if i_maskindex >= 0 then
         spr := Sprite_Data(i_maskindex)
@@ -888,7 +891,7 @@ begin
      ((y1 >= i_bbox.Bottom + 1) and (y2 >= i_bbox.Bottom + 1)) then
     Exit;
 
-  if prec and i_precise then
+  if prec then
   begin
     if i_maskindex >= 0 then
       spr := Sprite_Data(i_maskindex)
@@ -918,7 +921,7 @@ begin
      i_marked or inst.i_marked then
     Exit;
 
-  if prec and (i_precise or inst.i_precise) then
+  if prec then
   begin
     if i_maskindex >= 0 then
       spr1 := Sprite_Data(i_maskindex)

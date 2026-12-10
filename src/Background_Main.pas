@@ -15,10 +15,10 @@ function Background_Exists(ind: Integer): Boolean;
 function Background_Name(ind: Integer): string;
 function Background_Find(name: string): Integer;
 function Background_Data(ind: Integer): CBackground;
-function Background_Add(fname: string; transp, smooth, preload: Boolean): Integer;
-function Background_Replace(ind: Integer; fname: string; transp, smooth, preload: Boolean): Boolean;
-function Background_Add_Alpha(fname: string; preload: Boolean): Integer;
-function Background_Replace_Alpha(ind: Integer; fname: string; preload: Boolean): Boolean;
+function Background_Add(fname: string; removeback, smooth: Boolean): Integer;
+function Background_Replace(ind: Integer; fname: string; removeback, smooth: Boolean): Boolean;
+function Background_AddBackground(fname: string): Integer;
+function Background_ReplaceBackground(ind: Integer; fname: string): Boolean;
 function Background_Delete(ind: Integer): Boolean;
 function Background_Duplicate(ind: Integer): Integer;
 function Background_Assign(ind, source: Integer): Boolean;
@@ -48,26 +48,30 @@ end;
 function Background_Load(s: CStream): Boolean;
 var
   i: Integer;
-  hasItem: Boolean;
+  sc: CStream;
 begin
   Result := False;
   Background_Init;
-  if s.ReadInteger = 400 then
+  if s.ReadInteger = 800 then
   begin
     Number := s.ReadInteger;
     SetLength(Items, Number);
     SetLength(Names, Number);
     for i := 0 to Number - 1 do
     begin
-      hasItem := s.ReadBoolean;
-      Items[i] := nil;
-      Names[i] := '';
-      if hasItem then
-      begin
-        Names[i] := s.ReadString;
-        Items[i] := CBackground.Create;
-        if not Items[i].LoadFromStream(s) then
-          Exit;
+      sc := s.ReadStreamC;
+      try
+        Items[i] := nil;
+        Names[i] := '';
+        if sc.ReadBoolean then
+        begin
+          Names[i] := sc.ReadString;
+          Items[i] := CBackground.Create;
+          if not Items[i].LoadFromStream(sc) then
+            Exit;
+        end;
+      finally
+        sc.Free;
       end;
     end;
     Result := True;
@@ -126,7 +130,7 @@ begin
     Result := Items[ind];
 end;
 
-function Background_Add(fname: string; transp, smooth, preload: Boolean): Integer;
+function Background_Add(fname: string; removeback, smooth: Boolean): Integer;
 begin
   Result := -1;
   Inc(Number);
@@ -134,7 +138,7 @@ begin
   SetLength(Names, Number);
   Names[Number - 1] := '__newbackground' + IntToStr(Number - 1);
   Items[Number - 1] := CBackground.Create;
-  if Items[Number - 1].LoadFromFile(fname, transp, smooth, preload, False) then
+  if Items[Number - 1].LoadFromFile(fname, removeback, smooth) then
     Result := Number - 1
   else
   begin
@@ -144,18 +148,18 @@ begin
   end;
 end;
 
-function Background_Replace(ind: Integer; fname: string; transp, smooth, preload: Boolean): Boolean;
+function Background_Replace(ind: Integer; fname: string; removeback, smooth: Boolean): Boolean;
 begin
   Result := False;
   if (ind >= 0) and (ind < Number) then
   begin
     if Items[ind] = nil then
       Items[ind] := CBackground.Create;
-    Result := Items[ind].LoadFromFile(fname, transp, smooth, preload, False);
+    Result := Items[ind].LoadFromFile(fname, removeback, smooth);
   end;
 end;
 
-function Background_Add_Alpha(fname: string; preload: Boolean): Integer;
+function Background_AddBackground(fname: string): Integer;
 begin
   Result := -1;
   Inc(Number);
@@ -163,7 +167,7 @@ begin
   SetLength(Names, Number);
   Names[Number - 1] := '__newbackground' + IntToStr(Number - 1);
   Items[Number - 1] := CBackground.Create;
-  if Items[Number - 1].LoadFromFile(fname, True, False, preload, True) then
+  if Items[Number - 1].LoadFromBackgroundFile(fname) then
     Result := Number - 1
   else
   begin
@@ -173,14 +177,14 @@ begin
   end;
 end;
 
-function Background_Replace_Alpha(ind: Integer; fname: string; preload: Boolean): Boolean;
+function Background_ReplaceBackground(ind: Integer; fname: string): Boolean;
 begin
   Result := False;
   if (ind >= 0) and (ind < Number) then
   begin
     if Items[ind] = nil then
       Items[ind] := CBackground.Create;
-    Result := Items[ind].LoadFromFile(fname, True, False, preload, True);
+    Result := Items[ind].LoadFromBackgroundFile(fname);
   end;
 end;
 

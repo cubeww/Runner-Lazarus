@@ -9,6 +9,8 @@ uses
   Graphics;
 
 function GR_Surface_Create(w, h: Integer): Integer;
+function GR_Surface_Create_Ext(name: string; handle: Integer): Integer;
+
 function GR_Surface_Exists(ind: Integer): Boolean;
 procedure GR_Surface_Free(ind: Integer);
 procedure GR_Surface_FreeAll;
@@ -89,6 +91,11 @@ begin
       Result := -1;
     end;
   end;
+end;
+
+function GR_Surface_Create_Ext(name: string; handle: Integer): Integer;
+begin
+  Result := -1;
 end;
 
 function GR_Surface_Exists(ind: Integer): Boolean;

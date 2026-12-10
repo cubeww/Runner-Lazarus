@@ -72,6 +72,7 @@ type
     r_showcolor: Boolean;                       // +28
     r_background: array[0..7] of CBack;         // +32
     r_enableviews: Boolean;                     // +64
+    r_clearviewbackground: Boolean;             // +65
     r_view: array[0..7] of CView;               // +68
     r_code: string;                             // +100
     r_inumb: Integer;                           // +104
@@ -324,6 +325,7 @@ begin
   end;
 
   r_enableviews := False;
+  r_clearviewbackground := True;
   for i := 0 to 7 do
   begin
     v := r_view[i];
@@ -399,6 +401,7 @@ begin
   end;
 
   r_enableviews := rm.r_enableviews;
+  r_clearviewbackground := rm.r_clearviewbackground;
   for i := 0 to 7 do
   begin
     v := r_view[i];
@@ -447,15 +450,17 @@ end;
 
 function CRoom.LoadFromStream(s: CStream): Boolean;
 var
-  i, n: Integer;
+  ver, flags, i, n: Integer;
   b: CBack;
   bg: CBackground;
   v: CView;
   ix, iy, iobj, iid: Integer;
+  col: LongWord;
 begin
   Result := False;
   Clear;
-  if s.ReadInteger <> 541 then
+  ver := s.ReadInteger;
+  if (ver <> 541) and (ver <> 810) and (ver <> 811) then
     Exit;
 
   r_caption := s.ReadString;
@@ -464,7 +469,9 @@ begin
   r_speed := s.ReadInteger;
   r_persistent := s.ReadBoolean;
   r_color := TColor(s.ReadInteger);
-  r_showcolor := s.ReadBoolean;
+  flags := s.ReadInteger;
+  r_showcolor := (flags and 1) <> 0;
+  r_clearviewbackground := (flags and 2) = 0;
   r_code := s.ReadString;
 
   n := s.ReadInteger;
@@ -524,6 +531,16 @@ begin
     iid := s.ReadInteger;
     r_inst[i] := CInstance.Create(ix, iy, iobj, iid);
     r_inst[i].i_initcode := s.ReadString;
+    if ver >= 810 then
+    begin
+      r_inst[i].Set_ImageScaleX(s.ReadReal);
+      r_inst[i].Set_ImageScaleY(s.ReadReal);
+      col := LongWord(s.ReadInteger);
+      r_inst[i].i_imageblend := col and $FFFFFF;
+      r_inst[i].i_imagealpha := ((col shr 24) and $FF) / 255.0;
+    end;
+    if ver >= 811 then
+      r_inst[i].Set_ImageAngle(s.ReadReal);
   end;
 
   r_tnumb := s.ReadInteger;
@@ -539,10 +556,21 @@ begin
     r_tile[i].h := s.ReadInteger;
     r_tile[i].depth := s.ReadInteger;
     r_tile[i].id := s.ReadInteger;
-    r_tile[i].xscale := 1.0;
-    r_tile[i].yscale := 1.0;
-    r_tile[i].blend := $FFFFFF;
-    r_tile[i].alpha := 1.0;
+    if ver < 810 then
+    begin
+      r_tile[i].xscale := 1.0;
+      r_tile[i].yscale := 1.0;
+      r_tile[i].blend := $FFFFFF;
+      r_tile[i].alpha := 1.0;
+    end
+    else
+    begin
+      r_tile[i].xscale := s.ReadReal;
+      r_tile[i].yscale := s.ReadReal;
+      col := LongWord(s.ReadInteger);
+      r_tile[i].blend := col and $FFFFFF;
+      r_tile[i].alpha := ((col shr 24) and $FF) / 255.0;
+    end;
     r_tile[i].visible := True;
   end;
 
@@ -553,7 +581,7 @@ end;
 
 function CRoom.LoadGameFromStream(s: CStream): Boolean;
 var
-  i, n: Integer;
+  i, n, flags: Integer;
   b: CBack;
   v: CView;
 begin
@@ -568,7 +596,9 @@ begin
   r_speed := s.ReadInteger;
   r_persistent := s.ReadBoolean;
   r_color := TColor(s.ReadInteger);
-  r_showcolor := s.ReadBoolean;
+  flags := s.ReadInteger;
+  r_showcolor := (flags and 1) <> 0;
+  r_clearviewbackground := (flags and 2) = 0;
   r_code := s.ReadString;
 
   n := s.ReadInteger;
@@ -655,7 +685,7 @@ end;
 
 procedure CRoom.SaveGameToStream(s: CStream);
 var
-  i: Integer;
+  i, flags: Integer;
   b: CBack;
   v: CView;
 begin
@@ -666,7 +696,12 @@ begin
   s.WriteInteger(r_speed);
   s.WriteBoolean(r_persistent);
   s.WriteInteger(Integer(r_color));
-  s.WriteBoolean(r_showcolor);
+  flags := 0;
+  if r_showcolor then
+    flags := flags or 1;
+  if not r_clearviewbackground then
+    flags := flags or 2;
+  s.WriteInteger(flags);
   s.WriteString(r_code);
 
   s.WriteInteger(8);

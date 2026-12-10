@@ -1,34 +1,40 @@
-# YoYo70
+# YoYo70 (GameMaker 8.1 Runner — `gm81` branch)
 
-A faithful 1:1 Free Pascal / Lazarus source-code restoration of the classic **GameMaker 7.0** game runner (**YoYo70**).
+A Free Pascal / Lazarus **GameMaker 8.1** game runner ported from the restored **YoYo70** runtime codebase and aligned 1:1 with the GameMaker 8.1 Windows runner (`gm81.exe`) binary formats, runtime semantics, and GML APIs.
 
 ## Overview
 
-**YoYo70** restores the complete GameMaker 7.0 runtime architecture — including the `.g70` / standalone `.exe` binary loader, stream decryption, GML compiler and virtual machine, OpenGL/SDL 2D & 3D rendering backend, SDL_mixer audio engine, collision & motion-planning systems, particle engine, debugger UI, and all built-in GML function libraries — while keeping original macOS (`{$IFDEF DARWIN}`) behavior intact and supporting native compilation and execution on Windows (`i386-win32`).
+On the `gm81` branch, **YoYo70** implements the full **GameMaker 8.1** runtime architecture:
+
+- **GM 8.1 EXE & Stream Decryption**: Detects the GM 8.1 obfuscated payload marker (`0xF7140067`) and decrypts the `_MJD<seed>#RWK` CRC32/XOR wrapper (`DecryptWad`), followed by version `810`/`800` header parsing, `ReadStreamE` inner-stream decryption, and per-resource zlib-compressed (`ReadStreamC`) chunks.
+- **GM 8.1 Binary Resource Loaders**: Upgraded `Options` (800), `Trigger` (800), `Constant` (800), `Sound` (800), `Sprite` (800/810 + `TMask` collision masks & `.gmspr`), `Background` (710/800 + `.gmbkg`), `Path` (530/800), `Script` (800, UTF-8), `Font` (800, charset & anti-aliasing), `TimeLine` (800), `Object` (430/800, 12 event types including `ev_trigger`), `Room` (541/810/811, `clearviewbackground`, instance & tile scale/blend/alpha/angle), `DataFile` (800), `Help` (800), and `Extension` (700) loaders.
+- **Runtime & VM Semantics**: `argument_count` and optional `Option_ArgumentErrors` validation, `timeline_running` / `timeline_loop` with forward & reverse timeline playback, custom trigger execution (`ev_trigger = 11`), same-object collision deduplication, mask-based collision detection, `Option_CreateBeforeCreationCode`, deferred `display_reset` anti-aliasing reset, PNG/BMP screenshot & image saving, UTF-8 string handling, and 32,000-vertex 2D/3D primitives.
+- **100% GM 8.1 GML API Parity**: All **1,281** GML functions (matching exact argument counts and Pro flags, including `mplay_*`, `YoYo_*`, `sprite_collision_mask`, `sprite_add_sprite`, `background_add_background`, `draw_self`, `draw_sprite_pos`, `d3d_set_zwriteenable`, `d3d_light_define_ambient`, `irandom`/`clamp`/`lerp`/`dot_product*`, `file_*eoln`/`disk_*`, `timeline_clear`, `action_timeline_*`, `action_splash_*`, etc.), **166** built-in variables (`gamemaker_version = 810`, `argument_count`, `debug_mode`, `os_*`, `browser_*`, `display_aa`, `async_load`, `timeline_running`, `timeline_loop`), and **331** built-in constants (`ev_trigger`, `os_*`, `device_*`, `browser_*`, `*_CHARSET`, `vk_enter = 13`, etc.).
 
 ## Project Structure
 
 ```text
 YoYo70/
-├── src/                    # Restored Free Pascal / Lazarus source tree (99 Pascal sources + LFM forms)
-│   ├── YoYo70.lpi          # Lazarus project configuration
-│   ├── YoYo70.lpr          # Program entry point, loader, and unit initialization order
+├── src/                    # Free Pascal / Lazarus source tree (103 Pascal sources + LFM forms)
+│   ├── YoYo70.lpi          # Lazarus project configuration (Release & Debug build modes)
+│   ├── YoYo70.lpr          # Program entry point, GM 8.1 EXE/data loader, and unit initialization order
 │   ├── YoYo70.res          # Windows application resources
 │   ├── Code_*.pas / .lfm   # GML lexer, 4-phase compiler, bytecode VM, constants, and error dialog
 │   ├── Variable_*.pas      # Instance, global, local, and built-in GML variable dispatch
 │   ├── Debug_*.pas / .lfm  # Runtime debugger form and info dialog
-│   ├── Graphics_*.pas      # SDL/OpenGL backend, textures, surfaces, drawing, text, transitions, and 3D
+│   ├── Graphics_*.pas      # SDL/OpenGL backend, 32-bit bitmaps, TMask, textures, surfaces, drawing, text, transitions, and 3D
+│   ├── Trigger_*.pas       # GM 8.1 custom trigger resources and runtime condition evaluation
 │   ├── Sprite_*, Background_*, Sound_*, Font_*, Path_*, Script_*, Timeline_*, Object_*, Room_*, DataNew_*, Extension_*
-│   │                       # Resource containers, stream loaders, and entity runtime
-│   ├── Instance_Class.pas  # Instance physics, paths, animations, and precise mask collisions
-│   ├── Event_*, Action_*   # Event dispatch and drag-and-drop action compilation/execution
-│   ├── Run_*.pas           # Main game loop, input/collision handlers, commands, and high-score table
+│   │                       # Resource containers, GM 8.1 stream loaders, and entity runtime
+│   ├── Instance_Class.pas  # Instance physics, paths, timelines, animations, and mask collisions
+│   ├── Event_*, Action_*   # Event dispatch (0..11) and drag-and-drop action compilation/execution
+│   ├── Run_*.pas           # Main game loop, trigger/input/collision/timeline handlers, commands, and high scores
 │   ├── Motion_*.pas        # Motion-planning grids and potential-field pathfinding
 │   ├── Particle_*.pas      # Particle systems, emitters, modifiers, and built-in effects
-│   ├── Function_*.pas      # All 12 built-in GML function libraries (3D, Action, DS, File, Game,
-│   │                       #   Graphics, Interaction, Math, Misc, Particles, Resource, Sound)
+│   ├── Function_*.pas      # All 13 built-in GML function libraries (3D, Action, DS, File, Game,
+│   │                       #   Graphics, Interaction, Math, Misc, MPlay, Particles, Resource, Sound)
 │   └── Support_*, SDLAudioMixer.pas, SDLInput.pas, GIFReader.pas, GLGrab.pas, ZLibEx.pas
-│                           # Platform helpers, stream decryption, audio/input wrappers, and utilities
+│                           # Platform helpers, GM 8.1 stream/WAD decryption, multiplayer, audio/input wrappers
 └── build/                  # Generated build artifacts (git-ignored)
     ├── bin/                # Compiled YoYo70 executable and runtime SDL DLLs
     └── lib/                # Intermediate FPC units (.ppu / .o / .or)
@@ -63,25 +69,24 @@ Open `src\YoYo70.lpi` in Lazarus, choose the **Release** or **Debug** build mode
 
 ## Running a Game
 
-Pass a GameMaker 7.0 `.g70` archive or standalone Windows GM7 `.exe` directly on the command line:
+Pass a standalone GameMaker 8.0 / 8.1 Windows `.exe` or raw game data archive directly on the command line:
 
 ```powershell
-build\bin\YoYo70.exe "path\to\game.g70"
 build\bin\YoYo70.exe "path\to\game.exe"
 ```
 
-Or launch `build\bin\YoYo70.exe` without arguments to pick a `.g70` / `.exe` file via the file dialog.
+Or launch `build\bin\YoYo70.exe` without arguments to pick a game file via the file dialog.
 
 ### Supported Command-Line Options
 
 | Option | Description |
 | --- | --- |
-| `<file>` | Path to a `.g70` game file, macOS `.app` bundle, or standalone Windows GM7 `.exe` |
+| `<file>` | Path to a standalone GameMaker 8.0/8.1 `.exe` or game data archive |
 | `-YYDir <dir>` | Override the working directory used by the running game |
 | `-YYDebug` | Force-enable the runtime debugger window (`DebugForm`) |
 
 ## Fidelity & Platform Notes
 
-- Unit names, class field layouts, initialization order (`INITFINAL`), error strings, and authentic GameMaker 7.0 runtime semantics are preserved 1:1.
-- Original macOS Carbon/Cocoa/framework integrations are retained under `{$IFDEF DARWIN}`, with native Win32/SDL_mixer equivalents under `{$IFDEF WINDOWS}` / `{$ELSE}`.
-- For standalone Windows GM7 executables, the loader automatically detects the `MZ` header and locates the embedded GM7 game stream (`1234321` / version `700`) before invoking the standard `.g70` loader.
+- Unit names, initialization order, binary stream layouts, error strings, and authentic GameMaker 8.1 runtime semantics are preserved.
+- Rendering and audio use the portable SDL 1.2 + OpenGL + SDL_mixer backend while preserving GameMaker 8.1 API behavior on Windows (`i386-win32`) and macOS (`{$IFDEF DARWIN}`).
+- For standalone Windows GM 8.1 executables, the loader automatically scans for the `0xF7140067` marker, runs `DecryptWad` (`_MJD<seed>#RWK`), skips any embedded `D3DX` DLL payload, and decrypts the inner `810`/`800` game stream.

@@ -19,7 +19,7 @@ uses
   Object_Lists, Event_Main, Event_Action, Extension_Main,
   Variable_Main, Code_Main, Code_Exec, Code_Error,
   IO_Main, Option_Main, Help_Main, Sound_Main,
-  Support_Various, Graphics_Window, Graphics_OpenGL, Graphics_Transition,
+  Support_Various, Graphics_Window, Graphics_Display, Graphics_OpenGL, Graphics_Transition,
   Particle_Main, Particle_Effect;
 
 var
@@ -37,7 +37,7 @@ begin
     Help_Show;
     IO_Clear;
   end
-  else if (IO_Key_Last_Get = 43) or (Option_QuitKey and (IO_Key_Last_Get = 27)) then
+  else if Option_QuitKey and (IO_Key_Last_Get = 27) then
   begin
     IO_Key_Last_Set(0);
     Command_EndGame;
@@ -57,13 +57,13 @@ begin
     IO_Key_Last_Set(0);
     Command_LoadGame('_save' + IntToStr(Game_ID) + '.sav');
   end
-  else if Option_ScreenshotKey and (IO_Key_Last_Get = 113) then
+  else if Option_ScreenshotKey and (IO_Key_Last_Get = 120) then
   begin
     IO_Key_Last_Set(0);
     i := 100;
-    while FileExists('screenshot' + IntToStr(i) + '.bmp') do
+    while FileExists('screenshot' + IntToStr(i) + '.png') do
       Inc(i);
-    Command_Screenshot('screenshot' + IntToStr(i) + '.bmp');
+    Command_Screenshot('screenshot' + IntToStr(i) + '.png');
   end
   else
   begin
@@ -124,6 +124,8 @@ begin
       inst := Run_Room.GetInstance(i);
       if (inst <> nil) and (not inst.i_marked) then
       begin
+        if Option_CreateBeforeCreationCode then
+          Perform_Event_Object(inst, inst, inst.i_objectindex, 0, 0);
         if inst.i_initcode <> '' then
         begin
           code := CCode.Create(inst.i_initcode, False);
@@ -136,7 +138,8 @@ begin
             Code_Execute(inst, inst, code, res);
           code.Free;
         end;
-        Perform_Event_Object(inst, inst, inst.i_objectindex, 0, 0);
+        if not Option_CreateBeforeCreationCode then
+          Perform_Event_Object(inst, inst, inst.i_objectindex, 0, 0);
       end;
     end;
   end;
@@ -434,6 +437,11 @@ begin
         if (New_Room = -1) and Draw_Automatic then
         begin
           GR_D3D_Finish_Frame;
+          if Display_Reset_Pending then
+          begin
+            GR_Display_Reset;
+            Display_Reset_Pending := False;
+          end;
           GR_D3D_Start_Frame;
         end;
 

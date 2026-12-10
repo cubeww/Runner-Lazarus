@@ -72,6 +72,8 @@ type
     text: string;
     token: RToken;
     val: RValue;
+    argcount: Integer;
+    varargs: Boolean;
     constructor Create(str: string; expr: Boolean);
     destructor Destroy; override;
     function Compile: Boolean;
@@ -80,7 +82,10 @@ type
 
 var
   argument: array[0..15] of RValue;
+  argument_count: Integer = 0;
   argument_relative: Boolean = False;
+  Code_MaxArg: Integer = -1;
+  Code_VarArgs: Boolean = False;
 
 procedure Str_SetKey(seed: Integer);
 function Str_Encrypt(str: string): string;
@@ -171,6 +176,8 @@ begin
   inherited Create;
   text := Str_Encrypt(str);
   compiled := False;
+  argcount := 0;
+  varargs := False;
   if expr then
     kind := CODE_EXPR
   else
@@ -190,6 +197,8 @@ var
   list2: RTokenList2;
 begin
   Result := False;
+  Code_MaxArg := -1;
+  Code_VarArgs := False;
   if compiled then
   begin
     Code_Report_Error(Self, 0, 'Internal Error: Recompiling compiled code.');
@@ -234,6 +243,8 @@ begin
       kind := CODE_CONSTANT;
     end;
     compiled := True;
+    argcount := Code_MaxArg + 1;
+    varargs := Code_VarArgs;
     SetLength(list1.tokens, 0);
     SetLength(list2.tokens, 0);
     Result := True;

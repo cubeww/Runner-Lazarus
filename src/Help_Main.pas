@@ -35,27 +35,36 @@ end;
 
 function Help_Load(s: CStream): Boolean;
 var
+  sc: CStream;
   ms: TMemoryStream;
 begin
   Result := False;
   Help_Init;
-  if s.ReadInteger = 600 then
+  if s.ReadInteger = 800 then
   begin
-    s.ReadInteger; // background color (unused on Mac port)
-    HelpOpt_Mimic := s.ReadBoolean;
-    HelpOpt_Caption := s.ReadString;
-    HelpOpt_Left := s.ReadInteger;
-    HelpOpt_Top := s.ReadInteger;
-    HelpOpt_Width := s.ReadInteger;
-    HelpOpt_Height := s.ReadInteger;
-    HelpOpt_Border := s.ReadBoolean;
-    HelpOpt_Sizeable := s.ReadBoolean;
-    HelpOpt_OnTop := s.ReadBoolean;
-    HelpOpt_Modal := s.ReadBoolean;
-    ms := s.ReadStreamC;
-    ms.SaveToFile(File_TempDir + PathDelim + 'Help.rtf');
-    ms.Free;
-    Result := True;
+    sc := s.ReadStreamC;
+    try
+      sc.ReadInteger; // background color
+      HelpOpt_Mimic := sc.ReadBoolean;
+      HelpOpt_Caption := sc.ReadString;
+      HelpOpt_Left := sc.ReadInteger;
+      HelpOpt_Top := sc.ReadInteger;
+      HelpOpt_Width := sc.ReadInteger;
+      HelpOpt_Height := sc.ReadInteger;
+      HelpOpt_Border := sc.ReadBoolean;
+      HelpOpt_Sizeable := sc.ReadBoolean;
+      HelpOpt_OnTop := sc.ReadBoolean;
+      HelpOpt_Modal := sc.ReadBoolean;
+      ms := sc.ReadStream;
+      try
+        ms.SaveToFile(File_TempDir + PathDelim + 'Help.rtf');
+      finally
+        ms.Free;
+      end;
+      Result := True;
+    finally
+      sc.Free;
+    end;
   end;
 end;
 

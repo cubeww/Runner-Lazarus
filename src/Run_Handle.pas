@@ -19,7 +19,8 @@ uses
   SysUtils, logger,
   Run_Global, Instance_Class, Room_Class, Object_Lists,
   Event_Main, IO_Main, Graphics_Window, Sprite_Main,
-  Timeline_Class, Timeline_Main;
+  Timeline_Class, Timeline_Main,
+  Trigger_Class, Trigger_Main, Code_Main, Code_Exec, Code_Error;
 
 var
   Interaction_MouseX: Integer;
@@ -44,30 +45,33 @@ begin
       begin
         for k := 0 to Run_Room.Obj_Number(o2) - 1 do
         begin
-          inst2 := Run_Room.Obj_Instance(o2, k);
-          if inst1.Collision_Instance(inst2, True) then
+          if (o1 <> o2) or (k >= j) then
           begin
-            if inst1.i_solid or inst2.i_solid then
+            inst2 := Run_Room.Obj_Instance(o2, k);
+            if inst1.Collision_Instance(inst2, True) then
             begin
-              inst1.SetPosition(inst1.i_xprevious, inst1.i_yprevious);
-              inst1.Set_PathPosition(inst1.i_pathpositionprevious);
-              inst2.SetPosition(inst2.i_xprevious, inst2.i_yprevious);
-              inst2.Set_PathPosition(inst2.i_pathpositionprevious);
-            end;
-            Perform_Event(inst1, inst2, 4, inst2.i_objectindex);
-            Perform_Event(inst2, inst1, 4, inst1.i_objectindex);
-            if inst1.i_solid or inst2.i_solid then
-            begin
-              inst1.Adapt_Path;
-              inst2.Adapt_Path;
-              inst1.SetPosition(inst1.i_x + inst1.i_hspeed, inst1.i_y + inst1.i_vspeed);
-              inst2.SetPosition(inst2.i_x + inst2.i_hspeed, inst2.i_y + inst2.i_vspeed);
-              if inst1.Collision_Instance(inst2, True) then
+              if inst1.i_solid or inst2.i_solid then
               begin
                 inst1.SetPosition(inst1.i_xprevious, inst1.i_yprevious);
                 inst1.Set_PathPosition(inst1.i_pathpositionprevious);
                 inst2.SetPosition(inst2.i_xprevious, inst2.i_yprevious);
                 inst2.Set_PathPosition(inst2.i_pathpositionprevious);
+              end;
+              Perform_Event(inst1, inst2, 4, inst2.i_objectindex);
+              Perform_Event(inst2, inst1, 4, inst1.i_objectindex);
+              if inst1.i_solid or inst2.i_solid then
+              begin
+                inst1.Adapt_Path;
+                inst2.Adapt_Path;
+                inst1.SetPosition(inst1.i_x + inst1.i_hspeed, inst1.i_y + inst1.i_vspeed);
+                inst2.SetPosition(inst2.i_x + inst2.i_hspeed, inst2.i_y + inst2.i_vspeed);
+                if inst1.Collision_Instance(inst2, True) then
+                begin
+                  inst1.SetPosition(inst1.i_xprevious, inst1.i_yprevious);
+                  inst1.Set_PathPosition(inst1.i_pathpositionprevious);
+                  inst2.SetPosition(inst2.i_xprevious, inst2.i_yprevious);
+                  inst2.Set_PathPosition(inst2.i_pathpositionprevious);
+                end;
               end;
             end;
           end;
@@ -93,9 +97,11 @@ var
   i, j, obj: Integer;
   inst: CInstance;
 begin
-  for i := 0 to Obj_Numb_Event[5, key] - 1 do
+  if (key < 0) or (key >= Length(Obj_Numb_Event[5])) then
+    Exit;
+  for i := 0 to Obj_Numb_Event[5][key] - 1 do
   begin
-    obj := Obj_Has_Event[5, key][i];
+    obj := Obj_Has_Event[5][key][i];
     for j := 0 to Run_Room.Obj_Number(obj) - 1 do
     begin
       inst := Run_Room.Obj_Instance(obj, j);
@@ -110,9 +116,11 @@ var
   i, j, obj: Integer;
   inst: CInstance;
 begin
-  for i := 0 to Obj_Numb_Event[9, key] - 1 do
+  if (key < 0) or (key >= Length(Obj_Numb_Event[9])) then
+    Exit;
+  for i := 0 to Obj_Numb_Event[9][key] - 1 do
   begin
-    obj := Obj_Has_Event[9, key][i];
+    obj := Obj_Has_Event[9][key][i];
     for j := 0 to Run_Room.Obj_Number(obj) - 1 do
     begin
       inst := Run_Room.Obj_Instance(obj, j);
@@ -127,9 +135,11 @@ var
   i, j, obj: Integer;
   inst: CInstance;
 begin
-  for i := 0 to Obj_Numb_Event[10, key] - 1 do
+  if (key < 0) or (key >= Length(Obj_Numb_Event[10])) then
+    Exit;
+  for i := 0 to Obj_Numb_Event[10][key] - 1 do
   begin
-    obj := Obj_Has_Event[10, key][i];
+    obj := Obj_Has_Event[10][key][i];
     for j := 0 to Run_Room.Obj_Number(obj) - 1 do
     begin
       inst := Run_Room.Obj_Instance(obj, j);
@@ -202,9 +212,11 @@ var
   i, j, obj: Integer;
   inst: CInstance;
 begin
-  for i := 0 to Obj_Numb_Event[6, ev] - 1 do
+  if (ev < 0) or (ev >= Length(Obj_Numb_Event[6])) then
+    Exit;
+  for i := 0 to Obj_Numb_Event[6][ev] - 1 do
   begin
-    obj := Obj_Has_Event[6, ev][i];
+    obj := Obj_Has_Event[6][ev][i];
     for j := 0 to Run_Room.Obj_Number(obj) - 1 do
     begin
       inst := Run_Room.Obj_Instance(obj, j);
@@ -219,9 +231,11 @@ var
   i, j, obj: Integer;
   inst: CInstance;
 begin
-  for i := 0 to Obj_Numb_Event[6, ev] - 1 do
+  if (ev < 0) or (ev >= Length(Obj_Numb_Event[6])) then
+    Exit;
+  for i := 0 to Obj_Numb_Event[6][ev] - 1 do
   begin
-    obj := Obj_Has_Event[6, ev][i];
+    obj := Obj_Has_Event[6][ev][i];
     for j := 0 to Run_Room.Obj_Number(obj) - 1 do
     begin
       inst := Run_Room.Obj_Instance(obj, j);
@@ -238,9 +252,9 @@ var
   inst: CInstance;
 begin
   // Mouse enter event (6, 10)
-  for i := 0 to Obj_Numb_Event[6, 10] - 1 do
+  for i := 0 to Obj_Numb_Event[6][10] - 1 do
   begin
-    obj := Obj_Has_Event[6, 10][i];
+    obj := Obj_Has_Event[6][10][i];
     for j := 0 to Run_Room.Obj_Number(obj) - 1 do
     begin
       inst := Run_Room.Obj_Instance(obj, j);
@@ -252,9 +266,9 @@ begin
   end;
 
   // Mouse leave event (6, 11)
-  for i := 0 to Obj_Numb_Event[6, 11] - 1 do
+  for i := 0 to Obj_Numb_Event[6][11] - 1 do
   begin
-    obj := Obj_Has_Event[6, 11][i];
+    obj := Obj_Has_Event[6][11][i];
     for j := 0 to Run_Room.Obj_Number(obj) - 1 do
     begin
       inst := Run_Room.Obj_Instance(obj, j);
@@ -329,9 +343,9 @@ var
 begin
   for i := 0 to 11 do
   begin
-    for j := 0 to Obj_Numb_Event[2, i] - 1 do
+    for j := 0 to Obj_Numb_Event[2][i] - 1 do
     begin
-      obj := Obj_Has_Event[2, i][j];
+      obj := Obj_Has_Event[2][i][j];
       for k := 0 to Run_Room.Obj_Number(obj) - 1 do
       begin
         inst := Run_Room.Obj_Instance(obj, k);
@@ -349,12 +363,46 @@ end;
 
 procedure Others_HandleStep(kind: Integer);
 var
-  i, j, obj: Integer;
+  t, i, j, obj: Integer;
   inst: CInstance;
+  tr: CTrigger;
+  res: RValue;
 begin
-  for i := 0 to Obj_Numb_Event[3, kind] - 1 do
+  // Evaluate GM 8.1 triggers bound to this step moment (0=step, 1=begin step, 2=end step)
+  for t := 0 to Trigger_Number - 1 do
   begin
-    obj := Obj_Has_Event[3, kind][i];
+    if (t < Length(Obj_Numb_Event[11])) and (Obj_Numb_Event[11][t] > 0) and Trigger_Exists(t) then
+    begin
+      tr := Trigger_Data(t);
+      if (tr <> nil) and (tr.moment = kind) then
+      begin
+        for i := 0 to Obj_Numb_Event[11][t] - 1 do
+        begin
+          obj := Obj_Has_Event[11][t][i];
+          for j := 0 to Run_Room.Obj_Number(obj) - 1 do
+          begin
+            inst := Run_Room.Obj_Instance(obj, j);
+            if not inst.i_marked then
+            begin
+              res.kind := VALUE_REAL;
+              res.val := 0.0;
+              if (tr.code <> nil) and Code_Execute_Special(inst, inst, tr.code, res) then
+              begin
+                if (res.kind = VALUE_REAL) and (res.val >= 0.5) then
+                  Perform_Event(inst, inst, 11, t);
+              end
+              else
+                Error_Show('Error in trigger condition for trigger ' + Trigger_Name(t) + #13 + Code_Error_String, False);
+            end;
+          end;
+        end;
+      end;
+    end;
+  end;
+
+  for i := 0 to Obj_Numb_Event[3][kind] - 1 do
+  begin
+    obj := Obj_Has_Event[3][kind][i];
     for j := 0 to Run_Room.Obj_Number(obj) - 1 do
     begin
       inst := Run_Room.Obj_Instance(obj, j);
@@ -375,11 +423,12 @@ procedure Others_HandleOther;
 var
   v, i, j, obj: Integer;
   inst: CInstance;
+  vw: CView;
 begin
   // Outside room (7, 0)
-  for i := 0 to Obj_Numb_Event[7, 0] - 1 do
+  for i := 0 to Obj_Numb_Event[7][0] - 1 do
   begin
-    obj := Obj_Has_Event[7, 0][i];
+    obj := Obj_Has_Event[7][0][i];
     for j := 0 to Run_Room.Obj_Number(obj) - 1 do
     begin
       inst := Run_Room.Obj_Instance(obj, j);
@@ -402,9 +451,9 @@ begin
   end;
 
   // Intersect boundary (7, 1)
-  for i := 0 to Obj_Numb_Event[7, 1] - 1 do
+  for i := 0 to Obj_Numb_Event[7][1] - 1 do
   begin
-    obj := Obj_Has_Event[7, 1][i];
+    obj := Obj_Has_Event[7][1][i];
     for j := 0 to Run_Room.Obj_Number(obj) - 1 do
     begin
       inst := Run_Room.Obj_Instance(obj, j);
@@ -429,11 +478,12 @@ begin
   // Outside view 0..7 (7, 40..47)
   for v := 0 to 7 do
   begin
-    if Run_Room.r_enableviews and Run_Room.GetView(v).visible then
+    vw := Run_Room.GetView(v);
+    if Run_Room.r_enableviews and vw.visible then
     begin
-      for i := 0 to Obj_Numb_Event[7, 40 + v] - 1 do
+      for i := 0 to Obj_Numb_Event[7][40 + v] - 1 do
       begin
-        obj := Obj_Has_Event[7, 40 + v][i];
+        obj := Obj_Has_Event[7][40 + v][i];
         for j := 0 to Run_Room.Obj_Number(obj) - 1 do
         begin
           inst := Run_Room.Obj_Instance(obj, j);
@@ -441,20 +491,18 @@ begin
           begin
             if Sprite_Exists(inst.i_spriteindex) or Sprite_Exists(inst.i_maskindex) then
             begin
-              if (inst.i_bbox.Right < Run_Room.GetView(v).xview) or
-                 (inst.i_bbox.Left > Run_Room.GetView(v).wview) or
-                 (inst.i_bbox.Bottom < Run_Room.GetView(v).yview) or
-                 (inst.i_bbox.Top > Run_Room.GetView(v).hview) then
-              begin
-                // Intentionally empty in YoYo70 Mac binary (no Perform_Event emitted here)
-              end;
+              if (inst.i_bbox.Right < vw.xview) or
+                 (inst.i_bbox.Left > vw.xview + vw.wview) or
+                 (inst.i_bbox.Bottom < vw.yview) or
+                 (inst.i_bbox.Top > vw.yview + vw.hview) then
+                Perform_Event(inst, inst, 7, 40 + v);
             end
             else
             begin
-              if (inst.i_x < Run_Room.GetView(v).xview) or
-                 (inst.i_x > Run_Room.GetView(v).wview) or
-                 (inst.i_y < Run_Room.GetView(v).yview) or
-                 (inst.i_y > Run_Room.GetView(v).hview) then
+              if (inst.i_x < vw.xview) or
+                 (inst.i_x > vw.xview + vw.wview) or
+                 (inst.i_y < vw.yview) or
+                 (inst.i_y > vw.yview + vw.hview) then
                 Perform_Event(inst, inst, 7, 40 + v);
             end;
           end;
@@ -466,11 +514,12 @@ begin
   // Boundary view 0..7 (7, 50..57)
   for v := 0 to 7 do
   begin
-    if Run_Room.r_enableviews and Run_Room.GetView(v).visible then
+    vw := Run_Room.GetView(v);
+    if Run_Room.r_enableviews and vw.visible then
     begin
-      for i := 0 to Obj_Numb_Event[7, 50 + v] - 1 do
+      for i := 0 to Obj_Numb_Event[7][50 + v] - 1 do
       begin
-        obj := Obj_Has_Event[7, 50 + v][i];
+        obj := Obj_Has_Event[7][50 + v][i];
         for j := 0 to Run_Room.Obj_Number(obj) - 1 do
         begin
           inst := Run_Room.Obj_Instance(obj, j);
@@ -478,18 +527,18 @@ begin
           begin
             if Sprite_Exists(inst.i_spriteindex) or Sprite_Exists(inst.i_maskindex) then
             begin
-              if (inst.i_bbox.Left < Run_Room.GetView(v).xview) or
-                 (inst.i_bbox.Right > Run_Room.GetView(v).wview) or
-                 (inst.i_bbox.Top < Run_Room.GetView(v).yview) or
-                 (inst.i_bbox.Bottom > Run_Room.GetView(v).hview) then
+              if (inst.i_bbox.Left < vw.xview) or
+                 (inst.i_bbox.Right > vw.xview + vw.wview) or
+                 (inst.i_bbox.Top < vw.yview) or
+                 (inst.i_bbox.Bottom > vw.yview + vw.hview) then
                 Perform_Event(inst, inst, 7, 50 + v);
             end
             else
             begin
-              if (inst.i_x < Run_Room.GetView(v).xview) or
-                 (inst.i_x > Run_Room.GetView(v).wview) or
-                 (inst.i_y < Run_Room.GetView(v).yview) or
-                 (inst.i_y > Run_Room.GetView(v).hview) then
+              if (inst.i_x < vw.xview) or
+                 (inst.i_x > vw.xview + vw.wview) or
+                 (inst.i_y < vw.yview) or
+                 (inst.i_y > vw.yview + vw.hview) then
                 Perform_Event(inst, inst, 7, 50 + v);
             end;
           end;
@@ -514,13 +563,28 @@ begin
       if tlind >= 0 then
       begin
         tl := TimeLine_Data(tlind);
-        if tl <> nil then
+        if (tl <> nil) and (tl.numb > 0) and inst.i_timeline_running and (inst.i_timelinespeed <> 0.0) then
         begin
-          i1 := tl.FindLarger(inst.i_timelineposition);
-          inst.i_timelineposition := inst.i_timelineposition + inst.i_timelinespeed;
-          i2 := tl.FindLarger(inst.i_timelineposition);
-          for k := i1 to i2 - 1 do
-            Perform_Event_TimeLine(Run_Room.GetInstance(i), Run_Room.GetInstance(i), tlind, k);
+          if inst.i_timelinespeed > 0.0 then
+          begin
+            i1 := tl.FindLarger(inst.i_timelineposition);
+            inst.i_timelineposition := inst.i_timelineposition + inst.i_timelinespeed;
+            i2 := tl.FindLarger(inst.i_timelineposition);
+            for k := i1 to i2 - 1 do
+              Perform_Event_TimeLine(Run_Room.GetInstance(i), Run_Room.GetInstance(i), tlind, k);
+            if (inst.i_timelineposition > tl.GetStep(tl.numb - 1)) and inst.i_timeline_loop then
+              inst.i_timelineposition := 0.0;
+          end
+          else
+          begin
+            i1 := tl.FindSmaller(inst.i_timelineposition);
+            inst.i_timelineposition := inst.i_timelineposition + inst.i_timelinespeed;
+            i2 := tl.FindSmaller(inst.i_timelineposition);
+            for k := i1 downto i2 + 1 do
+              Perform_Event_TimeLine(Run_Room.GetInstance(i), Run_Room.GetInstance(i), tlind, k);
+            if (inst.i_timelineposition < 0.0) and inst.i_timeline_loop then
+              inst.i_timelineposition := tl.GetStep(tl.numb - 1);
+          end;
         end;
       end;
     end;

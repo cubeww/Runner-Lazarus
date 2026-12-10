@@ -348,7 +348,8 @@ begin
 
   if Run_Room.r_enableviews then
   begin
-    GR_Draw_Clear(GR_Window_Get_Color);
+    if Run_Room.r_clearviewbackground then
+      GR_Draw_Clear(GR_Window_Get_Color);
     for i := 0 to 7 do
     begin
       Current_View := i;

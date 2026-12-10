@@ -17,7 +17,7 @@ type
     persistent: Boolean;
     parent: Integer;
     mask: Integer;
-    events: array[0..10] of array of CEvent;
+    events: array[0..11] of array of CEvent;
     constructor Create;
     destructor Destroy; override;
     procedure Clear;
@@ -41,7 +41,7 @@ var
   i: Integer;
 begin
   inherited Create;
-  for i := 0 to 10 do
+  for i := 0 to 11 do
     SetLength(events[i], 0);
   Clear;
 end;
@@ -63,7 +63,7 @@ begin
   persistent := False;
   parent := -1;
   mask := -1;
-  for i := 0 to 10 do
+  for i := 0 to 11 do
   begin
     for j := 0 to Length(events[i]) - 1 do
     begin
@@ -79,7 +79,7 @@ var
   oldLen, i: Integer;
 begin
   Result := nil;
-  if (evtype >= 0) and (evtype <= 10) and (evnumb >= 0) then
+  if (evtype >= 0) and (evtype <= 11) and (evnumb >= 0) then
   begin
     if Length(events[evtype]) <= evnumb then
     begin
@@ -137,7 +137,7 @@ var
   evtype, evnumb: Integer;
 begin
   Result := False;
-  for evtype := 0 to 10 do
+  for evtype := 0 to 11 do
   begin
     Current_Event_Type := evtype;
     for evnumb := 0 to Length(events[evtype]) - 1 do
@@ -153,7 +153,7 @@ end;
 function CObject.GetEventDirect(evtype, evnumb: Integer): CEvent;
 begin
   Result := nil;
-  if (evtype >= 0) and (evtype <= 10) and (evnumb >= 0) and (evnumb < Length(events[evtype])) then
+  if (evtype >= 0) and (evtype <= 11) and (evnumb >= 0) and (evnumb < Length(events[evtype])) then
   begin
     Result := events[evtype][evnumb];
     if (Result <> nil) and (Result.numb = 0) then
@@ -166,7 +166,7 @@ var
   i: Integer;
 begin
   Result := False;
-  if (evtype >= 0) and (evtype <= 10) then
+  if (evtype >= 0) and (evtype <= 11) then
   begin
     for i := 0 to Length(events[evtype]) - 1 do
     begin

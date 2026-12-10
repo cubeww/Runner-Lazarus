@@ -36,18 +36,24 @@ end;
 function DataFile_Load(s: CStream): Boolean;
 var
   i: Integer;
+  sc: CStream;
 begin
   Result := False;
   DataFile_Init;
-  if s.ReadInteger = 620 then
+  if s.ReadInteger = 800 then
   begin
     Number := s.ReadInteger;
     SetLength(Items, Number);
     for i := 0 to Number - 1 do
     begin
-      Items[i] := CDataFile.Create;
-      if not Items[i].LoadFromStream(s) then
-        Exit;
+      sc := s.ReadStreamC;
+      try
+        Items[i] := CDataFile.Create;
+        if not Items[i].LoadFromStream(sc) then
+          Exit;
+      finally
+        sc.Free;
+      end;
     end;
     Result := True;
   end;

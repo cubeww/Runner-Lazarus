@@ -586,6 +586,39 @@ begin
   Result.val := 0;
   inst.i_timelineindex := Round(args[0].val);
   inst.i_timelineposition := Round(args[1].val);
+  inst.i_timeline_running := True;
+end;
+
+function F_ActionTimeLineSet(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0;
+  inst.i_timelineindex := Round(args[0].val);
+  inst.i_timelineposition := Round(args[1].val);
+  inst.i_timeline_running := (Round(args[2].val) = 0);
+  inst.i_timeline_loop := (Round(args[3].val) = 1);
+end;
+
+function F_ActionTimeLineStart(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0;
+  inst.i_timeline_running := True;
+end;
+
+function F_ActionTimeLinePause(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0;
+  inst.i_timeline_running := False;
+end;
+
+function F_ActionTimeLineStop(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0;
+  inst.i_timelineposition := 0.0;
+  inst.i_timeline_running := False;
 end;
 
 function F_ActionSetTimeLinePosition(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -596,6 +629,16 @@ begin
     inst.i_timelineposition := Round(args[0].val) + inst.i_timelineposition
   else
     inst.i_timelineposition := Round(args[0].val);
+end;
+
+function F_ActionSetTimeLineSpeed(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0;
+  if argument_relative then
+    inst.i_timelinespeed := inst.i_timelinespeed + args[0].val
+  else
+    inst.i_timelinespeed := args[0].val;
 end;
 
 function F_ActionMessage(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -619,6 +662,66 @@ begin
   Result.kind := VALUE_REAL;
   Result.val := 0;
   IO_Clear;
+end;
+
+function F_ActionSplashVideo(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0;
+  if not FileExists(args[0].str) then
+    Error_Show_Action('Video file not found (or name too long).', False);
+  IO_Clear;
+end;
+
+function F_ActionSplashText(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0;
+  if not FileExists(args[0].str) then
+    Error_Show_Action('Text file not found.', False);
+  IO_Clear;
+end;
+
+function F_ActionSplashImage(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0;
+  if not FileExists(args[0].str) then
+    Error_Show_Action('Image file not found.', False);
+  IO_Clear;
+end;
+
+function F_ActionSplashWeb(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0;
+  if Round(args[1].val) < 0.5 then
+  begin
+    IO_Clear;
+  end
+  else
+  begin
+    if Secure_Mode then
+      Error_Show_Action('In secure mode you cannot open webpages.', False)
+    else
+    begin
+      if not File_ShellExecute(args[0].str, '', GetCurrentDir, False) then
+        Error_Show_Action('Failed to open the webpage.', False);
+      IO_Clear;
+    end;
+  end;
+end;
+
+function F_ActionSplashSettings(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0;
+  Splash_Caption := args[0].str;
+  Splash_Fullscreen := (Round(args[1].val) = 2);
+  Splash_Main := (Round(args[1].val) = 0);
+  Splash_CloseButton := (Round(args[2].val) = 0);
+  Splash_StopKey := (Round(args[3].val) = 0);
+  Splash_StopMouse := (Round(args[4].val) = 0);
 end;
 
 function F_ActionEndGame(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -670,7 +773,7 @@ begin
   end;
   spr := Sprite_Data(ind);
   Sprite_Replace(ind, args[1].str, Round(args[2].val),
-    spr.i_colcheck, spr.i_transp, spr.i_smooth, spr.i_preload, spr.i_xorig, spr.i_yorig);
+    False, False, spr.i_xorig, spr.i_yorig);
 end;
 
 function F_ActionReplaceSound(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -714,7 +817,8 @@ begin
     Exit;
   end;
   back := Background_Data(ind);
-  Background_Replace(ind, args[1].str, back.i_transp, back.i_smooth, back.i_preload);
+  if back <> nil then
+    Background_Replace(ind, args[1].str, False, False);
 end;
 
 function F_ActionIfEmpty(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -836,7 +940,7 @@ begin
   res.kind := VALUE_REAL;
   res.val := 0;
   res.str := '';
-  Script_Perform(Round(args[0].val), inst, other, 5, sargs, res);
+  Script_Perform(Round(args[0].val), inst, other, 5, sargs, res, False);
   if G_Code_Error_Occured then
     Error_Show_Action(Code_Error_String, False);
   Result := res;
@@ -1720,7 +1824,7 @@ begin
   Function_Add('action_sprite_color', F_ActionSpriteColor, 2, True);
 
   Function_Add('action_sound', F_ActionSound, 2, False);
-  Function_Add('action_end_sound', F_ActionEndSound, 2, False);
+  Function_Add('action_end_sound', F_ActionEndSound, 1, False);
   Function_Add('action_if_sound', F_ActionIfSound, 1, False);
 
   Function_Add('action_another_room', F_ActionAnotherRoom, 2, False);
@@ -1733,10 +1837,20 @@ begin
   Function_Add('action_set_alarm', F_ActionSetAlarm, 2, False);
   Function_Add('action_sleep', F_ActionSleep, 2, False);
   Function_Add('action_set_timeline', F_ActionSetTimeLine, 2, False);
+  Function_Add('action_timeline_set', F_ActionTimeLineSet, 4, False);
+  Function_Add('action_timeline_start', F_ActionTimeLineStart, 0, False);
+  Function_Add('action_timeline_pause', F_ActionTimeLinePause, 0, False);
+  Function_Add('action_timeline_stop', F_ActionTimeLineStop, 0, False);
   Function_Add('action_set_timeline_position', F_ActionSetTimeLinePosition, 1, False);
+  Function_Add('action_set_timeline_speed', F_ActionSetTimeLineSpeed, 1, False);
   Function_Add('action_message', F_ActionMessage, 1, False);
   Function_Add('action_show_info', F_ActionShowInfo, 0, False);
   Function_Add('action_show_video', F_ActionShowVideo, 3, True);
+  Function_Add('action_splash_video', F_ActionSplashVideo, 2, True);
+  Function_Add('action_splash_text', F_ActionSplashText, 1, True);
+  Function_Add('action_splash_image', F_ActionSplashImage, 1, True);
+  Function_Add('action_splash_web', F_ActionSplashWeb, 2, True);
+  Function_Add('action_splash_settings', F_ActionSplashSettings, 5, True);
   Function_Add('action_end_game', F_ActionEndGame, 0, False);
   Function_Add('action_restart_game', F_ActionRestartGame, 0, False);
   Function_Add('action_save_game', F_ActionSaveGame, 1, False);

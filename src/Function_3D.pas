@@ -39,6 +39,14 @@ begin
   GR_D3D_Set_ZBuffer(args[0].val >= 0.5);
 end;
 
+function F_D3DSetZWriteEnable(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0.0;
+  if GR_3D_Get_Mode then
+    GR_D3D_Set_ZWriteEnable(args[0].val > 0.5);
+end;
+
 function F_D3DSetDepth(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin
   Result.kind := VALUE_REAL;
@@ -361,6 +369,14 @@ begin
   Result.val := Ord(GR_3D_Transform_Stack_Discard);
 end;
 
+function F_D3DLightDefineAmbient(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0.0;
+  if args[0].kind = VALUE_REAL then
+    GR_3D_Light_Define_Ambient(TColor(Trunc(args[0].val)));
+end;
+
 function F_D3DLightDefineDirection(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin
   Result.kind := VALUE_REAL;
@@ -559,6 +575,7 @@ begin
   Function_Add('d3d_end', F_D3DEnd, 0, True);
   Function_Add('d3d_set_perspective', F_D3DSetPerspective, 1, True);
   Function_Add('d3d_set_hidden', F_D3DSetHidden, 1, True);
+  Function_Add('d3d_set_zwriteenable', F_D3DSetZWriteEnable, 1, True);
   Function_Add('d3d_set_depth', F_D3DSetDepth, 1, True);
   Function_Add('d3d_set_lighting', F_D3DSetLighting, 1, True);
   Function_Add('d3d_set_shading', F_D3DSetShading, 1, True);
@@ -604,6 +621,7 @@ begin
   Function_Add('d3d_transform_stack_pop', F_D3DTransformStackPop, 0, True);
   Function_Add('d3d_transform_stack_top', F_D3DTransformStackTop, 0, True);
   Function_Add('d3d_transform_stack_discard', F_D3DTransformStackDiscard, 0, True);
+  Function_Add('d3d_light_define_ambient', F_D3DLightDefineAmbient, 1, True);
   Function_Add('d3d_light_define_direction', F_D3DLightDefineDirection, 5, True);
   Function_Add('d3d_light_define_point', F_D3DLightDefinePoint, 6, True);
   Function_Add('d3d_light_enable', F_D3DLightEnable, 2, True);

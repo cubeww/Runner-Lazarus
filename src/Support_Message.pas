@@ -7,6 +7,16 @@ interface
 uses
   Graphics;
 
+var
+  Splash_Caption: string = '';
+  Splash_Fullscreen: Boolean = False;
+  Splash_Main: Boolean = True;
+  Splash_CloseButton: Boolean = True;
+  Splash_StopKey: Boolean = True;
+  Splash_StopMouse: Boolean = True;
+  Splash_X: Integer = -1;
+  Splash_Y: Integer = -1;
+
 procedure Message_Caption(str: string);
 procedure Message_Border(border: Boolean);
 procedure Message_Alpha(alpha: Real);
@@ -15,6 +25,7 @@ procedure Message_Buttons(bmp1, bmp2, bmp3: TBitmap; transp: Boolean);
 procedure Message_TextFont(f: TFont);
 procedure Message_ButtonFont(f: TFont);
 procedure Message_InputFont(f: TFont);
+procedure Message_TextCharset(tp, charset: Integer);
 function Message_GetTextFont: TFont;
 procedure Message_InputColor(col: TColor);
 procedure Message_MouseColor(col: TColor);
@@ -50,6 +61,9 @@ var
   MessageBox_TextFont: CFont = nil;
   MessageBox_ButtonFont: CFont = nil;
   MessageBox_InputFont: CFont = nil;
+  MessageBox_TextCharset: Integer = 1;
+  MessageBox_ButtonCharset: Integer = 1;
+  MessageBox_InputCharset: Integer = 1;
 
 procedure Message_Caption(str: string);
 begin
@@ -102,6 +116,30 @@ end;
 procedure Message_InputFont(f: TFont);
 begin
   MessageBox_InputFont := CFont.CreateFont(f.Name, f.Size, f.Bold, f.Italic, 32, 128);
+end;
+
+procedure Message_TextCharset(tp, charset: Integer);
+begin
+  case tp of
+    0:
+      begin
+        MessageBox_TextCharset := charset and $FF;
+        if MessageBox_TextFont <> nil then
+          MessageBox_TextFont.s_charset := MessageBox_TextCharset;
+      end;
+    1:
+      begin
+        MessageBox_ButtonCharset := charset and $FF;
+        if MessageBox_ButtonFont <> nil then
+          MessageBox_ButtonFont.s_charset := MessageBox_ButtonCharset;
+      end;
+    2:
+      begin
+        MessageBox_InputCharset := charset and $FF;
+        if MessageBox_InputFont <> nil then
+          MessageBox_InputFont.s_charset := MessageBox_InputCharset;
+      end;
+  end;
 end;
 
 function Message_GetTextFont: TFont;

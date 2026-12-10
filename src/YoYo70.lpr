@@ -47,6 +47,7 @@ uses
   Extension_Class,
   Support_DLL,
   Code_Constant,
+  Trigger_Main,
   Extension_Main,
   Graphics_Transition,
   Run_Main,
@@ -67,6 +68,7 @@ uses
   Debug_Main,
   Run_Score,
   Support_Message,
+  Support_MPlay,
   Motion_Grid,
   Motion_Potential,
   // GML built-in function registration units (alphabetical, matching INITFINAL)
@@ -79,6 +81,7 @@ uses
   Function_Interaction,
   Function_Math,
   Function_Misc,
+  Function_MPlay,
   Function_Particles,
   Function_Resource,
   Function_Sound,
@@ -137,123 +140,138 @@ end;
 
 function LoadActualGame(str: CStream): Boolean;
 var
-  n1, n2, j, seed: Integer;
+  se: CStream;
+  n, j: Integer;
+  flags: LongWord;
 begin
   Result := False;
-  n1 := str.ReadInteger;
-  n2 := str.ReadInteger;
-  for j := 0 to n1 - 1 do
-    str.ReadInteger;
-  seed := str.ReadInteger;
-  for j := 0 to n2 - 1 do
-    str.ReadInteger;
+  se := str.ReadStreamE;
+  try
+    n := se.ReadInteger;
+    for j := 0 to n - 1 do
+      se.ReadInteger;
 
-  str.Decrypt2(seed, str.Position + 1, 0);
-  str.ReadInteger;
+    flags := LongWord(se.ReadInteger);
+    Registered_Mode := (flags and 1) <> 0;
+    Game_ID := se.ReadInteger;
+    se.ReadBuffer(Game_GUID, 16);
 
-  Registered_Mode := True;
-  Game_ID := str.ReadInteger;
-  str.ReadBuffer(Game_GUID, 16);
+    Load_DisplayProgress(0, 'Loading extension packages');
+    if not Extension_Load(se) then
+    begin
+      Log.LogError('Error: Error in extension package data.', 'LoadActualGame');
+      Exit;
+    end;
 
-  Load_DisplayProgress(0, 'Loading extension packages');
-  if not Extension_Load(str) then
-  begin
-    Log.LogError('Error: Error in resource data.', 'LoadActualGame');
-    Exit;
+    Load_DisplayProgress(5, 'Loading triggers');
+    if not Trigger_Load(se) then
+    begin
+      Log.LogError('Error: Error in trigger data.', 'LoadActualGame');
+      Exit;
+    end;
+
+    Load_DisplayProgress(6, 'Loading constants');
+    if not Constant_Load(se) then
+    begin
+      Log.LogError('Error: Error in constant data.', 'LoadActualGame');
+      Exit;
+    end;
+
+    Load_DisplayProgress(7, 'Loading sounds');
+    if not Sound_Load(se) then
+    begin
+      Log.LogError('Error: Error in sound data.', 'LoadActualGame');
+      Exit;
+    end;
+
+    Load_DisplayProgress(10, 'Loading sprites');
+    if not Sprite_Load(se) then
+    begin
+      Log.LogError('Error: Error in sprite data.', 'LoadActualGame');
+      Exit;
+    end;
+
+    Load_DisplayProgress(23, 'Loading backgrounds');
+    if not Background_Load(se) then
+    begin
+      Log.LogError('Error: Error in background data.', 'LoadActualGame');
+      Exit;
+    end;
+
+    Load_DisplayProgress(30, 'Loading paths');
+    if not Path_Load(se) then
+    begin
+      Log.LogError('Error: Error in path data.', 'LoadActualGame');
+      Exit;
+    end;
+
+    Load_DisplayProgress(32, 'Loading scripts');
+    if not Script_Load(se) then
+    begin
+      Log.LogError('Error: Error in script data.', 'LoadActualGame');
+      Exit;
+    end;
+
+    Load_DisplayProgress(34, 'Loading fonts');
+    if not Font_Load(se) then
+    begin
+      Log.LogError('Error: Error in font data.', 'LoadActualGame');
+      Exit;
+    end;
+
+    Load_DisplayProgress(36, 'Loading time lines');
+    if not TimeLine_Load(se) then
+    begin
+      Log.LogError('Error: Error in time line data.', 'LoadActualGame');
+      Exit;
+    end;
+
+    Load_DisplayProgress(38, 'Loading objects');
+    if not Object_Load(se) then
+    begin
+      Log.LogError('Error: Error in object data.', 'LoadActualGame');
+      Exit;
+    end;
+
+    Load_DisplayProgress(40, 'Loading rooms');
+    if not Room_Load(se) then
+    begin
+      Log.LogError('Error: Error in room data.', 'LoadActualGame');
+      Exit;
+    end;
+
+    Load_DisplayProgress(43, 'Loading included files');
+    if not DataFile_Load(se) then
+    begin
+      Log.LogError('Error: Error in included file data.', 'LoadActualGame');
+      Exit;
+    end;
+
+    Load_DisplayProgress(45, 'Loading help');
+    if not Help_Load(se) then
+    begin
+      Log.LogError('Error: Error in help data.', 'LoadActualGame');
+      Exit;
+    end;
+
+    Load_DisplayProgress(47, 'Loading library init code');
+    if not Library_Load_InitCode(se) then
+    begin
+      Log.LogError('Error: Error in library init code.', 'LoadActualGame');
+      Exit;
+    end;
+
+    Load_DisplayProgress(49, 'Loading room order');
+    if not Room_LoadOrder(se) then
+    begin
+      Log.LogError('Error: Error in room order data.', 'LoadActualGame');
+      Exit;
+    end;
+
+    Result := True;
+  finally
+    se.Free;
   end;
-
-  Load_DisplayProgress(5, 'Loading sounds');
-  if not Sound_Load(str) then
-  begin
-    Log.LogError('Error: Error in resource data.', 'LoadActualGame');
-    Exit;
-  end;
-
-  Load_DisplayProgress(10, 'Loading sprites');
-  if not Sprite_Load(str) then
-  begin
-    Log.LogError('Error: Error in resource data.', 'LoadActualGame');
-    Exit;
-  end;
-
-  Load_DisplayProgress(23, 'Loading backgrounds');
-  if not Background_Load(str) then
-  begin
-    Log.LogError('Error: Error in resource data.', 'LoadActualGame');
-    Exit;
-  end;
-
-  Load_DisplayProgress(30, 'Loading paths');
-  if not Path_Load(str) then
-  begin
-    Log.LogError('Error: Error in resource data.', 'LoadActualGame');
-    Exit;
-  end;
-
-  Load_DisplayProgress(32, 'Loading scripts');
-  if not Script_Load(str) then
-  begin
-    Log.LogError('Error: Error in resource data.', 'LoadActualGame');
-    Exit;
-  end;
-
-  Load_DisplayProgress(34, 'Loading fonts');
-  if not Font_Load(str) then
-  begin
-    Log.LogError('Error: Error in resource data.', 'LoadActualGame');
-    Exit;
-  end;
-
-  Load_DisplayProgress(36, 'Loading time lines');
-  if not TimeLine_Load(str) then
-  begin
-    Log.LogError('Error: Error in resource data.', 'LoadActualGame');
-    Exit;
-  end;
-
-  Load_DisplayProgress(38, 'Loading objects');
-  if not Object_Load(str) then
-  begin
-    Log.LogError('Error: Error in resource data.', 'LoadActualGame');
-    Exit;
-  end;
-
-  Load_DisplayProgress(40, 'Loading rooms');
-  if not Room_Load(str) then
-  begin
-    Log.LogError('Error: Error in resource data.', 'LoadActualGame');
-    Exit;
-  end;
-
-  Load_DisplayProgress(43, 'Loading included files');
-  if not DataFile_Load(str) then
-  begin
-    Log.LogError('Error: Error in resource data.', 'LoadActualGame');
-    Exit;
-  end;
-
-  Load_DisplayProgress(45, 'Loading help');
-  if not Help_Load(str) then
-  begin
-    Log.LogError('Error: Error in resource data.', 'LoadActualGame');
-    Exit;
-  end;
-
-  Load_DisplayProgress(47, 'Loading library init code');
-  if not Library_Load_InitCode(str) then
-  begin
-    Log.LogError('Error: Error in resource data.', 'LoadActualGame');
-    Exit;
-  end;
-
-  Load_DisplayProgress(49, 'Loading room order');
-  if not Room_LoadOrder(str) then
-  begin
-    Log.LogError('Error: Error in resource data.', 'LoadActualGame');
-    Exit;
-  end;
-
-  Result := True;
 end;
 
 procedure Load_ShowForm(show: Boolean);
@@ -281,31 +299,39 @@ end;
 
 function LoadGameData(str: CStream): Boolean;
 var
+  ver: Integer;
   dummyStr: string;
-  memstr: TMemoryStream;
-  str2: CStream;
+  memstr: CStream;
 begin
   Result := False;
-  if str.ReadInteger <> 1234321 then
+  ver := str.ReadInteger;
+  if (ver <> 810) and (ver <> 800) then
   begin
-    Log.LogError('Error: Not a valid game file.', 'YoYo70.lpr.LoadGameData');
-    Exit;
-  end;
-  if str.ReadInteger <> 700 then
-  begin
-    Log.LogError('Error: Wrong version number.', 'YoYo70.lpr.LoadGameData');
+    Log.LogError('Error: Wrong version number (' + IntToStr(ver) + ').', 'YoYo70.lpr.LoadGameData');
     Exit;
   end;
 
-  DebugMode := str.ReadBoolean;
+  if ver = 810 then
+  begin
+    str.ReadInteger; // build timestamp days
+    DebugMode := str.ReadBoolean;
+    str.ReadInteger; // build timestamp seconds
+  end
+  else
+  begin
+    DebugMode := str.ReadBoolean;
+  end;
+
   if not Option_Load(str) then
   begin
-    Log.LogError('Error: Error in resource data.', 'YoYo70.lpr.LoadGameData');
+    Log.LogError('Error: Error in options data.', 'YoYo70.lpr.LoadGameData');
     Exit;
   end;
 
   Log.LogStatus('Reading data', 'YoYo70.lpr.LoadGameData');
   dummyStr := str.ReadString;
+  if dummyStr <> '' then
+    Log.LogStatus('Skipping embedded DLL: ' + dummyStr, 'YoYo70.lpr.LoadGameData');
   memstr := str.ReadStreamC;
   memstr.Free;
 
@@ -316,56 +342,87 @@ begin
   end;
 
   Load_ShowForm(False);
-  Log.LogStatus('Ready to load the actual game data! size=' + IntToStr(str.Size), 'YoYo70.lpr.LoadGameData');
-  memstr := str.ReadStreamC;
-  Log.LogStatus('Creating str2', 'YoYo70.lpr.LoadGameData');
-  str2 := CStream.Create;
-  Log.LogStatus('copy from memstr', 'YoYo70.lpr.LoadGameData');
-  str2.CopyFrom(memstr, 0);
-  str2.Position := 0;
-  memstr.Free;
-
   Log.LogStatus('about to LoadActualGame', 'YoYo70.lpr.LoadGameData');
-  Result := LoadActualGame(str2);
-  Log.LogStatus('about to free stream', 'YoYo70.lpr.LoadGameData');
-  str2.Free;
+  Result := LoadActualGame(str);
   Log.LogStatus('Finished', 'YoYo70.lpr.LoadGameData');
 end;
 
-function FindGM7GameDataOffset(str: CStream): Integer;
+function LocateAndDecryptGM81(str: CStream): Boolean;
 var
   p: PByte;
-  sz, i: Integer;
-  m, v: Integer;
+  sz, pos, startScan: Integer;
+  a, b, magic, xorKey: LongWord;
 begin
-  Result := 0;
+  Result := False;
   sz := str.Size;
-  if sz < 8 then
+  if sz < 20 then
     Exit;
   p := PByte(str.Memory);
-  // Plain .g70 stream starts directly with GM7 magic (1234321)
-  if PInteger(p)^ = 1234321 then
-    Exit;
-  // Windows GM7 standalone .exe starts with 'MZ' and embeds the .g70 stream
-  // (typically at offset 1980000, or after the PE image sections)
-  if (p[0] = Ord('M')) and (p[1] = Ord('Z')) then
+
+  // Scan for GM 8.1 encrypted WAD header (0xF7140067)
+  // Official GM 8.1 runner scans from offset 3800004; fall back to 0 for smaller runners / raw archives
+  if sz > 3800024 then
+    startScan := 3800004
+  else
+    startScan := 0;
+
+  pos := startScan;
+  while pos <= sz - 20 do
   begin
-    if (sz >= 1980008) and (PInteger(p + 1980000)^ = 1234321) and (PInteger(p + 1980004)^ = 700) then
+    a := PLongWord(p + pos)^;
+    b := PLongWord(p + pos + 4)^;
+    magic := (b and $00FF00FF) + (a and $FF00FF00);
+    if magic = $F7140067 then
     begin
-      Result := 1980000;
-      Exit;
-    end;
-    for i := 0 to sz - 8 do
-    begin
-      m := PInteger(p + i)^;
-      if m = 1234321 then
+      xorKey := (b and $FF00FF00) + (a and $00FF00FF);
+      PLongWord(p + pos + 16)^ := PLongWord(p + pos + 16)^ xor xorKey;
+      if str.DecryptWad(pos + 8) then
       begin
-        v := PInteger(p + i + 4)^;
-        if v = 700 then
+        str.Position := pos + 16;
+        Result := True;
+        Exit;
+      end;
+      // Restore if false positive match
+      PLongWord(p + pos + 16)^ := PLongWord(p + pos + 16)^ xor xorKey;
+    end;
+    Inc(pos);
+  end;
+
+  // Fallback scan before 3800004 if runner stub was smaller
+  if startScan > 0 then
+  begin
+    pos := 0;
+    while pos < startScan do
+    begin
+      a := PLongWord(p + pos)^;
+      b := PLongWord(p + pos + 4)^;
+      magic := (b and $00FF00FF) + (a and $FF00FF00);
+      if magic = $F7140067 then
+      begin
+        xorKey := (b and $FF00FF00) + (a and $00FF00FF);
+        PLongWord(p + pos + 16)^ := PLongWord(p + pos + 16)^ xor xorKey;
+        if str.DecryptWad(pos + 8) then
         begin
-          Result := i;
+          str.Position := pos + 16;
+          Result := True;
           Exit;
         end;
+        PLongWord(p + pos + 16)^ := PLongWord(p + pos + 16)^ xor xorKey;
+      end;
+      Inc(pos);
+    end;
+  end;
+
+  // Fallback: unencrypted GM 8.0 / 8.1 stream starting with 1234321 + (800 or 810)
+  for pos := 0 to sz - 8 do
+  begin
+    if PInteger(p + pos)^ = 1234321 then
+    begin
+      if (PInteger(p + pos + 4)^ = 800) or (PInteger(p + pos + 4)^ = 810) then
+      begin
+        str.Position := pos + 4;
+        Result := True;
+        Exit;
       end;
     end;
   end;
@@ -386,15 +443,20 @@ begin
   str := CStream.Create;
   try
     try
+      CStream.InitFastCRC;
       str.LoadFromFile(fname);
-      str.Position := FindGM7GameDataOffset(str);
+      if not LocateAndDecryptGM81(str) then
+      begin
+        Log.LogError('Error: Not a valid GameMaker 8.0/8.1 game file.', 'LoadGame');
+        Exit;
+      end;
       Result := LoadGameData(str);
     finally
       str.Free;
     end;
   except
     on E: Exception do
-      Log.LogError('Error: Cannot read the game file.', 'LoadGame');
+      Log.LogError('Error: Cannot read the game file. (' + E.Message + ')', 'LoadGame');
   end;
 end;
 
@@ -435,7 +497,7 @@ begin
   GR_Window_Set_ShowIcons(not Option_NoButtons);
   GR_Window_Set_FullScreen(Option_FullScreen);
 
-  if GR_D3D_Init(GR_Window_Get_Handle, 640, 480, Option_Sync) then
+  if GR_D3D_Init(GR_Window_Get_Handle, 640, 480, Option_Sync <> 0) then
   begin
     GR_D3D_Set_Texture_Interpolation(Option_Interpolate);
     Background_InitTextures;
@@ -463,14 +525,21 @@ begin
     Exit;
   end;
 
-  Load_DisplayProgress(56, 'Preparing constants');
+  Load_DisplayProgress(60, 'Preparing constants');
   if not Code_Constant_Prepare then
   begin
     Log.LogError('Failed to define the constants.', 'PrepareGame');
     Exit;
   end;
 
-  Load_DisplayProgress(58, 'Compiling scripts');
+  Load_DisplayProgress(61, 'Preparing triggers');
+  if not Trigger_Prepare then
+  begin
+    Log.LogError('Failed to compile the triggers.', 'PrepareGame');
+    Exit;
+  end;
+
+  Load_DisplayProgress(62, 'Compiling scripts');
   if not Script_Prepare then
   begin
     Log.LogError('Failed to compile the scripts.', 'PrepareGame');
@@ -566,7 +635,7 @@ begin
       else
       begin
         dlg := TOpenDialog.Create(nil);
-        dlg.Filter := 'Game Maker Game Files|*.g70;*.exe';
+        dlg.Filter := 'Game Maker 8.1 Game Files|*.exe;*.g81;*.g80';
         if not dlg.Execute then
         begin
           Log.LogError('Error: Game File does not exist.', 'DoTheWork');

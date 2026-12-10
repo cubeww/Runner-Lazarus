@@ -68,7 +68,7 @@ function CDataFile.LoadFromStream(s: CStream): Boolean;
 begin
   Result := False;
   Clear;
-  if s.ReadInteger = 620 then
+  if s.ReadInteger = 800 then
   begin
     fname := s.ReadString;
     origname := s.ReadString;
@@ -78,7 +78,7 @@ begin
     if exists and store then
     begin
       data.Free;
-      data := s.ReadStreamC;
+      data := s.ReadStream;
     end;
     export_action := s.ReadInteger;
     export_folder := s.ReadString;

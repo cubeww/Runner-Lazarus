@@ -20,18 +20,35 @@ function F_SplashSetCaption(inst, other: CInstance; numb: Integer; args: array o
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  Splash_Caption := args[0].str;
 end;
 
 function F_SplashSetFullscreen(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  Splash_Fullscreen := args[0].val >= 0.5;
 end;
 
 function F_SplashSetSize(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+end;
+
+function F_SplashSetPosition(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0.0;
+  Splash_X := Round(args[0].val);
+  Splash_Y := Round(args[1].val);
+end;
+
+function F_SplashSetCloseButton(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0.0;
+  Splash_CloseButton := Round(args[0].val) >= 0.5;
 end;
 
 function F_SplashSetAdapt(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -62,6 +79,7 @@ function F_SplashSetMain(inst, other: CInstance; numb: Integer; args: array of R
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  Splash_Main := args[0].val >= 0.5;
 end;
 
 function F_SplashSetScale(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -86,12 +104,14 @@ function F_SplashSetStopKey(inst, other: CInstance; numb: Integer; args: array o
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  Splash_StopKey := args[0].val >= 0.5;
 end;
 
 function F_SplashSetStopMouse(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
+  Splash_StopMouse := args[0].val >= 0.5;
 end;
 
 function F_SplashShowVideo(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -109,6 +129,13 @@ begin
 end;
 
 function F_SplashShowText(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0.0;
+  IO_Clear;
+end;
+
+function F_SplashShowWeb(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0.0;
@@ -328,7 +355,7 @@ begin
     Error_Show_Action('Trying to set a non-existing message background', False);
     Exit;
   end;
-  Message_Background(bmp, Background_Data(ind).i_transp);
+  Message_Background(bmp, False);
   bmp.Free;
 end;
 
@@ -358,7 +385,7 @@ begin
     bmp3 := TBitmap.Create;
     bmp3.Assign(bmp2);
   end;
-  Message_Buttons(bmp1, bmp2, bmp3, Sprite_Data(ind).i_transp);
+  Message_Buttons(bmp1, bmp2, bmp3, False);
   bmp1.Free;
   bmp2.Free;
   bmp3.Free;
@@ -433,6 +460,13 @@ begin
   end;
   Message_InputFont(f);
   f.Free;
+end;
+
+function F_MessageTextCharset(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0.0;
+  Message_TextCharset(Round(args[0].val), Round(args[1].val));
 end;
 
 function F_MessageAlpha(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -838,6 +872,18 @@ begin
   end;
 end;
 
+function F_MouseWheelUp(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := Ord(IO_Wheel_Up);
+end;
+
+function F_MouseWheelDown(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := Ord(IO_Wheel_Down);
+end;
+
 function F_JoystickExists(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin
   Result.kind := VALUE_REAL;
@@ -988,6 +1034,7 @@ begin
   Function_Add('splash_set_fullscreen', F_SplashSetFullscreen, 1, True);
   Function_Add('splash_set_border', F_SplashSetBorder, 1, True);
   Function_Add('splash_set_size', F_SplashSetSize, 2, True);
+  Function_Add('splash_set_position', F_SplashSetPosition, 2, True);
   Function_Add('splash_set_adapt', F_SplashSetAdapt, 1, True);
   Function_Add('splash_set_top', F_SplashSetTop, 1, True);
   Function_Add('splash_set_color', F_SplashSetColor, 1, True);
@@ -997,9 +1044,11 @@ begin
   Function_Add('splash_set_interrupt', F_SplashSetInterrupt, 1, True);
   Function_Add('splash_set_stop_key', F_SplashSetStopKey, 1, True);
   Function_Add('splash_set_stop_mouse', F_SplashSetStopMouse, 1, True);
+  Function_Add('splash_set_close_button', F_SplashSetCloseButton, 1, True);
   Function_Add('splash_show_video', F_SplashShowVideo, 2, True);
   Function_Add('splash_show_image', F_SplashShowImage, 2, True);
   Function_Add('splash_show_text', F_SplashShowText, 2, True);
+  Function_Add('splash_show_web', F_SplashShowWeb, 2, True);
   Function_Add('show_image', F_ShowImage, 3, True);
   Function_Add('show_video', F_ShowVideo, 3, True);
   Function_Add('show_text', F_ShowText, 4, True);
@@ -1028,6 +1077,7 @@ begin
   Function_Add('message_text_font', F_MessageTextFont, 4, False);
   Function_Add('message_button_font', F_MessageButtonFont, 4, False);
   Function_Add('message_input_font', F_MessageInputFont, 4, False);
+  Function_Add('message_text_charset', F_MessageTextCharset, 2, False);
   Function_Add('message_mouse_color', F_MessageMouseColor, 1, False);
   Function_Add('message_input_color', F_MessageInputColor, 1, False);
   Function_Add('message_position', F_MessagePosition, 2, False);
@@ -1056,6 +1106,8 @@ begin
   Function_Add('mouse_check_button', F_CheckMouseButton, 1, False);
   Function_Add('mouse_check_button_pressed', F_CheckMouseButtonPressed, 1, False);
   Function_Add('mouse_check_button_released', F_CheckMouseButtonReleased, 1, False);
+  Function_Add('mouse_wheel_up', F_MouseWheelUp, 0, False);
+  Function_Add('mouse_wheel_down', F_MouseWheelDown, 0, False);
   Function_Add('joystick_exists', F_JoystickExists, 1, False);
   Function_Add('joystick_direction', F_JoystickDirection, 1, False);
   Function_Add('joystick_name', F_JoystickName, 1, False);

@@ -151,7 +151,9 @@ function F_DrawTextTransformedColor(inst, other: CInstance; numb: Integer; args:
 function F_DrawTextExtColor(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_DrawTextExtTransformedColor(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 
+function F_DrawSelf(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_DrawSprite(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+function F_DrawSpritePos(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_DrawSpriteExt(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_DrawSpritePart(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_DrawSpritePartExt(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -206,6 +208,7 @@ function F_TileLayerDeleteAt(inst, other: CInstance; numb: Integer; args: array 
 function F_TileLayerDepth(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 
 function F_SurfaceCreate(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+function F_SurfaceCreateExt(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_SurfaceExists(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_SurfaceFree(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 function F_SurfaceGetWidth(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -240,7 +243,7 @@ uses
   Background_Class, Background_Main,
   Path_Class, Path_Main,
   Support_Color,
-  Graphics_Display, Graphics_Window, Graphics_OpenGL,
+  Graphics_Display, Graphics_Window, Graphics_OpenGL, Graphics_Bitmap32,
   Graphics_Sync, Graphics_Draw, Graphics_Texture,
   Graphics_Text, Graphics_Surface;
 
@@ -322,11 +325,20 @@ begin
 end;
 
 function F_DisplayReset(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  aa: Integer;
 begin
   Result.kind := VALUE_REAL;
   Result.val := 0;
-  GR_Display_Reset;
-  GR_D3D_Reset;
+  if numb >= 1 then
+    aa := Floor(args[0].val) and $FF
+  else
+    aa := 0;
+  if (aa = 2) or (aa = 4) or (aa = 8) then
+    Display_Reset_AA := aa
+  else
+    Display_Reset_AA := 0;
+  Display_Reset_Pending := True;
 end;
 
 function F_DisplayMouseGetX(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -467,8 +479,7 @@ end;
 function F_WindowGetColor(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin
   Result.kind := VALUE_REAL;
-  // Authentic YoYo70 binary bug: calls GR_Window_Get_Cursor instead of GR_Window_Get_Color
-  Result.val := GR_Window_Get_Cursor;
+  Result.val := GR_Window_Get_Color;
 end;
 
 function F_WindowSetPosition(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -663,6 +674,7 @@ end;
 function F_ScreenSave(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
   bmp: TBitmap;
+  bmp32: CBitmap32;
   fname: string;
 begin
   Result.kind := VALUE_REAL;
@@ -681,7 +693,18 @@ begin
       fname := StringReplace(fname, '\', '/', [rfReplaceAll]);
       {$ENDIF}
       fname := ExpandFileName(fname);
-      bmp.SaveToFile(fname);
+      if CompareText(ExtractFileExt(fname), '.png') = 0 then
+      begin
+        bmp32 := CBitmap32.CreateFromBitmap(bmp, False, False);
+        try
+          bmp32.SetOpaque;
+          bmp32.SaveToFile(fname);
+        finally
+          bmp32.Free;
+        end;
+      end
+      else
+        bmp.SaveToFile(fname);
     except
     end;
     bmp.Free;
@@ -691,6 +714,7 @@ end;
 function F_ScreenSavePart(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
   bmp: TBitmap;
+  bmp32: CBitmap32;
   fname: string;
 begin
   Result.kind := VALUE_REAL;
@@ -709,7 +733,18 @@ begin
       fname := StringReplace(fname, '\', '/', [rfReplaceAll]);
       {$ENDIF}
       fname := ExpandFileName(fname);
-      bmp.SaveToFile(fname);
+      if CompareText(ExtractFileExt(fname), '.png') = 0 then
+      begin
+        bmp32 := CBitmap32.CreateFromBitmap(bmp, False, False);
+        try
+          bmp32.SetOpaque;
+          bmp32.SaveToFile(fname);
+        finally
+          bmp32.Free;
+        end;
+      end
+      else
+        bmp.SaveToFile(fname);
     except
     end;
     bmp.Free;
@@ -1290,6 +1325,20 @@ end;
 // Sprite drawing functions
 // =========================================================================
 
+function F_DrawSelf(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0;
+  if not Sprite_Exists(inst.i_spriteindex) then
+  begin
+    Error_Show_Action('Trying to draw non-existing sprite.', False);
+    Exit;
+  end;
+  Sprite_Data(inst.i_spriteindex).Draw(Floor(inst.i_imageindex), inst.i_x, inst.i_y,
+    inst.i_imagescalex, inst.i_imagescaley, inst.i_imageangle,
+    inst.i_imageblend, inst.i_imagealpha);
+end;
+
 function F_DrawSprite(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 var
   ind, subimg: Integer;
@@ -1306,6 +1355,25 @@ begin
     Exit;
   end;
   Sprite_Data(ind).DrawSimple(subimg, args[2].val, args[3].val);
+end;
+
+function F_DrawSpritePos(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+var
+  ind, subimg: Integer;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := 0;
+  ind := Round(args[0].val);
+  subimg := Round(args[1].val);
+  if subimg < 0 then
+    subimg := Floor(inst.i_imageindex);
+  if not Sprite_Exists(ind) then
+  begin
+    Error_Show_Action('Trying to draw non-existing sprite.', False);
+    Exit;
+  end;
+  Sprite_Data(ind).DrawPos(subimg, args[2].val, args[3].val, args[4].val, args[5].val,
+    args[6].val, args[7].val, args[8].val, args[9].val, args[10].val);
 end;
 
 function F_DrawSpriteExt(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
@@ -2096,6 +2164,12 @@ begin
   Result.val := GR_Surface_Create(Round(args[0].val), Round(args[1].val));
 end;
 
+function F_SurfaceCreateExt(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
+begin
+  Result.kind := VALUE_REAL;
+  Result.val := GR_Surface_Create_Ext(args[0].str, Round(args[1].val));
+end;
+
 function F_SurfaceExists(inst, other: CInstance; numb: Integer; args: array of RValue): RValue;
 begin
   Result.kind := VALUE_REAL;
@@ -2269,6 +2343,7 @@ function F_SurfaceSave(inst, other: CInstance; numb: Integer; args: array of RVa
 var
   ind: Integer;
   bmp: TBitmap;
+  bmp32: CBitmap32;
   fname: string;
 begin
   Result.kind := VALUE_REAL;
@@ -2293,7 +2368,17 @@ begin
       fname := StringReplace(fname, '\', '/', [rfReplaceAll]);
       {$ENDIF}
       fname := ExpandFileName(fname);
-      bmp.SaveToFile(fname);
+      if CompareText(ExtractFileExt(fname), '.png') = 0 then
+      begin
+        bmp32 := CBitmap32.CreateFromBitmap(bmp, False, False);
+        try
+          bmp32.SaveToFile(fname);
+        finally
+          bmp32.Free;
+        end;
+      end
+      else
+        bmp.SaveToFile(fname);
     except
     end;
     bmp.Free;
@@ -2304,6 +2389,7 @@ function F_SurfaceSavePart(inst, other: CInstance; numb: Integer; args: array of
 var
   ind: Integer;
   bmp: TBitmap;
+  bmp32: CBitmap32;
   fname: string;
 begin
   Result.kind := VALUE_REAL;
@@ -2329,7 +2415,17 @@ begin
       fname := StringReplace(fname, '\', '/', [rfReplaceAll]);
       {$ENDIF}
       fname := ExpandFileName(fname);
-      bmp.SaveToFile(fname);
+      if CompareText(ExtractFileExt(fname), '.png') = 0 then
+      begin
+        bmp32 := CBitmap32.CreateFromBitmap(bmp, False, False);
+        try
+          bmp32.SaveToFile(fname);
+        finally
+          bmp32.Free;
+        end;
+      end
+      else
+        bmp.SaveToFile(fname);
     except
     end;
     bmp.Free;
@@ -2395,7 +2491,7 @@ begin
   Function_Add('display_set_frequency', F_DisplaySetFrequency, 1, True);
   Function_Add('display_set_all', F_DisplaySetAll, 4, True);
   Function_Add('display_test_all', F_DisplayTestAll, 4, True);
-  Function_Add('display_reset', F_DisplayReset, 0, True);
+  Function_Add('display_reset', F_DisplayReset, -1, True);
   Function_Add('display_mouse_get_x', F_DisplayMouseGetX, 0, False);
   Function_Add('display_mouse_get_y', F_DisplayMouseGetY, 0, False);
   Function_Add('display_mouse_set', F_DisplayMouseSet, 2, False);
@@ -2529,8 +2625,10 @@ begin
   Function_Add('draw_text_ext_color', F_DrawTextExtColor, 10, True);
   Function_Add('draw_text_ext_transformed_color', F_DrawTextExtTransformedColor, 13, True);
 
+  Function_Add('draw_self', F_DrawSelf, 0, False);
   Function_Add('draw_sprite', F_DrawSprite, 4, False);
-  Function_Add('draw_sprite_ext', F_DrawSpriteExt, 9, True);
+  Function_Add('draw_sprite_pos', F_DrawSpritePos, 11, False);
+  Function_Add('draw_sprite_ext', F_DrawSpriteExt, 9, False);
   Function_Add('draw_sprite_stretched', F_DrawSpriteStretched, 6, False);
   Function_Add('draw_sprite_stretched_ext', F_DrawSpriteStretchedExt, 8, True);
   Function_Add('draw_sprite_part', F_DrawSpritePart, 8, False);
@@ -2584,6 +2682,7 @@ begin
   Function_Add('tile_layer_depth', F_TileLayerDepth, 2, False);
 
   Function_Add('surface_create', F_SurfaceCreate, 2, True);
+  Function_Add('surface_create_ext', F_SurfaceCreateExt, 2, True);
   Function_Add('surface_free', F_SurfaceFree, 1, True);
   Function_Add('surface_exists', F_SurfaceExists, 1, True);
   Function_Add('surface_get_width', F_SurfaceGetWidth, 1, True);

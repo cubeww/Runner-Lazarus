@@ -22,6 +22,7 @@ type
     function Compile: Boolean;
     function Find(step: Integer): Integer;
     function FindLarger(step: Real): Integer;
+    function FindSmaller(step: Real): Integer;
     procedure AddMoment(step: Integer);
     procedure DeleteMoment(step: Integer);
   end;
@@ -126,7 +127,7 @@ var
 begin
   if numb = 0 then
   begin
-    Result := 0;
+    Result := -1;
     Exit;
   end;
   if step > steps[numb - 1] then
@@ -143,6 +144,26 @@ begin
     end;
   end;
   Result := numb;
+end;
+
+function CTimeLine.FindSmaller(step: Real): Integer;
+var
+  i: Integer;
+begin
+  if (numb = 0) or (step < steps[0]) then
+  begin
+    Result := -1;
+    Exit;
+  end;
+  for i := numb - 1 downto 0 do
+  begin
+    if step >= steps[i] then
+    begin
+      Result := i;
+      Exit;
+    end;
+  end;
+  Result := -1;
 end;
 
 procedure CTimeLine.AddMoment(step: Integer);

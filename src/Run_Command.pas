@@ -54,7 +54,7 @@ uses
   Run_Global, Room_Class, Room_Main, Room_Draw,
   Object_Main, Sprite_Class, Sprite_Main,
   Event_Main, Code_Error, Support_Stream, Variable_Main,
-  Graphics_OpenGL;
+  Graphics_OpenGL, Graphics_Bitmap32;
 
 function Command_CollisionPoint(inst: CInstance; x, y: Real; obj: Integer; prec, notme: Boolean): CInstance;
 var
@@ -953,6 +953,7 @@ end;
 procedure Command_Screenshot(fname: string);
 var
   bmp: TBitmap;
+  bmp32: CBitmap32;
 begin
   if fname = '' then
   begin
@@ -963,7 +964,18 @@ begin
   if bmp <> nil then
   begin
     try
-      bmp.SaveToFile(fname);
+      if CompareText(ExtractFileExt(fname), '.png') = 0 then
+      begin
+        bmp32 := CBitmap32.CreateFromBitmap(bmp, False, False);
+        try
+          bmp32.SetOpaque;
+          bmp32.SaveToFile(fname);
+        finally
+          bmp32.Free;
+        end;
+      end
+      else
+        bmp.SaveToFile(fname);
     except
     end;
     bmp.Free;

@@ -51,6 +51,7 @@ procedure GR_Texture_Draw_Simple(ind: Integer; x, y: Real); overload;
 procedure GR_Texture_Draw_Simple(surf: PSDL_Surface; x, y: Real); overload;
 procedure GR_Texture_Draw_Stretched(surf: PSDL_Surface; x, y, w, h: Real; col: TColor; alpha: Real);
 procedure GR_Texture_Draw(ind: Integer; xorig, yorig, x, y, xscale, yscale, rot: Real; col: TColor; alpha: Real);
+procedure GR_Texture_Draw_Pos(ind: Integer; x1, y1, x2, y2, x3, y3, x4, y4, alpha: Real);
 procedure GR_Texture_Draw_Part(ind: Integer; left, top, width, height, x, y, xscale, yscale, rot: Real; col: TColor; alpha: Real);
 procedure GR_Texture_Draw_Part_Color(ind: Integer; left, top, width, height, x, y, xscale, yscale, rot: Real; col1, col2, col3, col4: TColor; alpha: Real);
 procedure GR_Texture_Draw_Tiled(ind: Integer; xorig, yorig, x, y, xscale, yscale: Real; htile, vtile: Boolean; rx, ry, rw, rh: Real; col: TColor; alpha: Real);
@@ -785,6 +786,30 @@ begin
       x + xl, y + yb,
       u1, v1, u2, v2, c1, c2, c3, c4);
   end;
+end;
+
+procedure GR_Texture_Draw_Pos(ind: Integer; x1, y1, x2, y2, x3, y3, x4, y4, alpha: Real);
+var
+  c: TColor;
+  u2, v1, v2: Real;
+begin
+  if not GR_Texture_Exists(ind) then
+    Exit;
+  glEnable(GL_TEXTURE_2D);
+  MyBindTexture(Tex_Textures[ind].glTex);
+  c := TColor(GR_Color_To_D3DColor($FFFFFF, alpha));
+  u2 := Tex_Textures[ind].w / Tex_Textures[ind].texW;
+  if Tex_Textures[ind].renderTarget then
+  begin
+    v1 := Tex_Textures[ind].h / Tex_Textures[ind].texH;
+    v2 := 0.0;
+  end
+  else
+  begin
+    v1 := 0.0;
+    v2 := Tex_Textures[ind].h / Tex_Textures[ind].texH;
+  end;
+  DrawIt_Color(ind, x1, y1, x2, y2, x3, y3, x4, y4, 0.0, v1, u2, v2, c, c, c, c);
 end;
 
 procedure GR_Texture_Draw_Tiled(ind: Integer; xorig, yorig, x, y, xscale, yscale: Real; htile, vtile: Boolean; rx, ry, rw, rh: Real; col: TColor; alpha: Real);

@@ -6,6 +6,7 @@ unit Font_Class;
 interface
 
 uses
+  {$IFDEF WINDOWS}Windows,{$ENDIF}
   SysUtils, Classes, Graphics, sdl, Support_Stream;
 
 type
@@ -15,6 +16,8 @@ type
     s_size: Integer;
     s_bold: Boolean;
     s_italic: Boolean;
+    s_charset: Integer;
+    s_antialias: Integer;
     s_first: Integer;
     s_last: Integer;
     s_spr: Integer;
@@ -28,11 +31,14 @@ type
     s_bh: Integer;
     s_bytes: array of Byte;
     s_tex: Integer;
+    s_maxheight: Integer;
     s_surf: PSDL_Surface;
 
     procedure CreateIt;
     function GetFont: TFont;
     function GetShift(ch: Char): Integer;
+    function ConvertToAnsi(const str: string): AnsiString;
+    function IsSpriteFont: Boolean;
     constructor Create;
     constructor CreateFont(aname: string; asize: Integer; abold, aitalic: Boolean; afirst, alast: Integer);
     constructor CreateFromSprite(spr, afirst: Integer; prop: Boolean; sep: Integer);
@@ -83,7 +89,10 @@ begin
   bmp := TBitmap.Create;
   bmp.PixelFormat := pf24bit;
   f := GetFont;
-  f.Quality := fqNonAntialiased;
+  if s_antialias = 0 then
+    f.Quality := fqNonAntialiased
+  else
+    f.Quality := fqAntialiased;
   bmp.Canvas.Font.Assign(f);
   f.Free;
   c := bmp.Canvas;
@@ -94,6 +103,7 @@ begin
     xx := 0;
     yy := 0;
     hh := c.TextHeight('W');
+    s_maxheight := hh;
     for i := s_first to s_last do
     begin
       d_w[i] := c.TextWidth(Chr(i));
@@ -224,6 +234,62 @@ begin
     Result := d_shift[s_first];
 end;
 
+function CFont.ConvertToAnsi(const str: string): AnsiString;
+{$IFDEF WINDOWS}
+var
+  ws: UnicodeString;
+  cp, needed: Integer;
+begin
+  if str = '' then
+  begin
+    Result := '';
+    Exit;
+  end;
+  case s_charset of
+    0: cp := 1252;
+    128: cp := 932;
+    129: cp := 949;
+    130: cp := 1361;
+    134: cp := 936;
+    136: cp := 950;
+    161: cp := 1253;
+    162: cp := 1254;
+    163: cp := 1258;
+    177: cp := 1255;
+    178: cp := 1256;
+    186: cp := 1257;
+    204: cp := 1251;
+    222: cp := 874;
+    238: cp := 1250;
+  else
+    cp := GetACP;
+  end;
+  ws := UTF8Decode(str);
+  if ws = '' then
+  begin
+    Result := AnsiString(str);
+    Exit;
+  end;
+  needed := WideCharToMultiByte(cp, 0, PWideChar(ws), Length(ws), nil, 0, nil, nil);
+  if needed <= 0 then
+  begin
+    Result := AnsiString(str);
+    Exit;
+  end;
+  SetLength(Result, needed);
+  WideCharToMultiByte(cp, 0, PWideChar(ws), Length(ws), PAnsiChar(Result), needed, nil, nil);
+end;
+{$ELSE}
+begin
+  Result := AnsiString(str);
+end;
+{$ENDIF}
+
+function CFont.IsSpriteFont: Boolean;
+begin
+  Result := s_spr >= 0;
+end;
+
 constructor CFont.Create;
 begin
   inherited Create;
@@ -262,8 +328,10 @@ begin
   begin
     s := Sprite_Data(spr);
     s_spr := spr;
+    s_antialias := 0;
     s_first := Max(0, Min(255, afirst));
     s_last := Min(255, s_first + s.i_numb - 1);
+    s_maxheight := s.i_h;
     for i := s_first to s_last do
     begin
       if prop then
@@ -283,9 +351,12 @@ begin
   s_size := 12;
   s_bold := False;
   s_italic := False;
+  s_charset := 1;
+  s_antialias := 3;
   s_first := 32;
   s_last := 128;
   s_spr := -1;
+  s_maxheight := 0;
   SetLength(s_bytes, 0);
   FreeTexture;
   s_tex := -1;
@@ -293,32 +364,44 @@ end;
 
 function CFont.LoadFromStream(str: CStream): Boolean;
 var
-  ver, i: Integer;
+  ver, raw, cs, aa, i: Integer;
   ms: TMemoryStream;
 begin
   Result := False;
   Clear;
   ver := str.ReadInteger;
-  if ver = 540 then
+  if ver = 800 then
   begin
     s_name := str.ReadString;
     s_size := str.ReadInteger;
     s_bold := str.ReadBoolean;
     s_italic := str.ReadBoolean;
-    s_first := str.ReadInteger;
+    s_charset := 1;
+    s_antialias := 3;
+    raw := str.ReadInteger;
+    s_first := raw and $FFFF;
+    cs := (raw shr 16) and $FF;
+    if cs <> 0 then
+      s_charset := cs;
+    aa := (raw shr 24) and $FF;
+    if aa <> 0 then
+      s_antialias := aa - 1;
     s_last := str.ReadInteger;
+    s_maxheight := -1;
     for i := 0 to 255 do
     begin
       d_x[i] := str.ReadInteger;
       d_y[i] := str.ReadInteger;
       d_w[i] := str.ReadInteger;
       d_h[i] := str.ReadInteger;
+      if d_h[i] > s_maxheight then
+        s_maxheight := d_h[i];
       d_shift[i] := str.ReadInteger;
       d_offset[i] := str.ReadInteger;
     end;
     s_bw := str.ReadInteger;
     s_bh := str.ReadInteger;
-    ms := str.ReadStreamC;
+    ms := str.ReadStream;
     try
       SetLength(s_bytes, s_bw * s_bh);
       if s_bw * s_bh > 0 then
@@ -377,6 +460,7 @@ procedure CFont.Draw_String(x, y: Real; str: string; col: TColor; alpha: Real);
 var
   i: Integer;
   s: CSprite;
+  astr: AnsiString;
 
   procedure Draw_Char(ch: Char);
   begin
@@ -403,11 +487,12 @@ var
   end;
 
 begin
+  astr := ConvertToAnsi(str);
   BeginTexParams;
-  for i := 1 to Length(str) do
+  for i := 1 to Length(astr) do
   begin
-    Draw_Char(str[i]);
-    x := x + GetShift(str[i]);
+    Draw_Char(astr[i]);
+    x := x + GetShift(astr[i]);
   end;
   EndTexParams;
 end;
@@ -417,6 +502,7 @@ var
   i: Integer;
   ss, cc: Real;
   s: CSprite;
+  astr: AnsiString;
 
   procedure Draw_Char(ch: Char);
   begin
@@ -445,14 +531,15 @@ var
   end;
 
 begin
+  astr := ConvertToAnsi(str);
   BeginTexParams;
   ss := Sin(angle * Pi / 180.0);
   cc := Cos(angle * Pi / 180.0);
-  for i := 1 to Length(str) do
+  for i := 1 to Length(astr) do
   begin
-    Draw_Char(str[i]);
-    x := x + GetShift(str[i]) * cc * xscale;
-    y := y - GetShift(str[i]) * ss * xscale;
+    Draw_Char(astr[i]);
+    x := x + GetShift(astr[i]) * cc * xscale;
+    y := y - GetShift(astr[i]) * ss * xscale;
   end;
   EndTexParams;
 end;
@@ -463,6 +550,7 @@ var
   pos: Real;
   cc1, cc2, cc3, cc4: TColor;
   s: CSprite;
+  astr: AnsiString;
 
   procedure Draw_Char(ch: Char; col1, col2, col3, col4: TColor);
   begin
@@ -490,19 +578,20 @@ var
   end;
 
 begin
+  astr := ConvertToAnsi(str);
   BeginTexParams;
   tw := TextWidth(str);
   if tw = 0 then tw := 1;
   pos := 0.0;
-  for i := 1 to Length(str) do
+  for i := 1 to Length(astr) do
   begin
-    cc2 := Support_Color.Color_Merge(c1, c2, (pos + GetShift(str[i])) / tw);
-    cc3 := Support_Color.Color_Merge(c4, c3, (pos + GetShift(str[i])) / tw);
+    cc2 := Support_Color.Color_Merge(c1, c2, (pos + GetShift(astr[i])) / tw);
+    cc3 := Support_Color.Color_Merge(c4, c3, (pos + GetShift(astr[i])) / tw);
     cc4 := Support_Color.Color_Merge(c4, c3, pos / tw);
     cc1 := Support_Color.Color_Merge(c1, c2, pos / tw);
-    Draw_Char(str[i], cc1, cc2, cc3, cc4);
-    x := x + GetShift(str[i]);
-    pos := pos + GetShift(str[i]);
+    Draw_Char(astr[i], cc1, cc2, cc3, cc4);
+    x := x + GetShift(astr[i]);
+    pos := pos + GetShift(astr[i]);
   end;
   EndTexParams;
 end;
@@ -513,6 +602,7 @@ var
   pos, ss, cc: Real;
   cc1, cc2, cc3, cc4: TColor;
   s: CSprite;
+  astr: AnsiString;
 
   procedure Draw_Char(ch: Char; col1, col2, col3, col4: TColor);
   begin
@@ -541,22 +631,23 @@ var
   end;
 
 begin
+  astr := ConvertToAnsi(str);
   BeginTexParams;
   tw := TextWidth(str);
   if tw = 0 then tw := 1;
   pos := 0.0;
   ss := Sin(angle * Pi / 180.0);
   cc := Cos(angle * Pi / 180.0);
-  for i := 1 to Length(str) do
+  for i := 1 to Length(astr) do
   begin
-    cc2 := Support_Color.Color_Merge(c1, c2, (pos + GetShift(str[i])) / tw);
-    cc3 := Support_Color.Color_Merge(c4, c3, (pos + GetShift(str[i])) / tw);
+    cc2 := Support_Color.Color_Merge(c1, c2, (pos + GetShift(astr[i])) / tw);
+    cc3 := Support_Color.Color_Merge(c4, c3, (pos + GetShift(astr[i])) / tw);
     cc4 := Support_Color.Color_Merge(c4, c3, pos / tw);
     cc1 := Support_Color.Color_Merge(c1, c2, pos / tw);
-    Draw_Char(str[i], cc1, cc2, cc3, cc4);
-    x := x + GetShift(str[i]) * cc * xscale;
-    y := y - GetShift(str[i]) * ss * xscale;
-    pos := pos + GetShift(str[i]);
+    Draw_Char(astr[i], cc1, cc2, cc3, cc4);
+    x := x + GetShift(astr[i]) * cc * xscale;
+    y := y - GetShift(astr[i]) * ss * xscale;
+    pos := pos + GetShift(astr[i]);
   end;
   EndTexParams;
 end;
@@ -564,15 +655,20 @@ end;
 function CFont.TextWidth(str: string): Integer;
 var
   i: Integer;
+  astr: AnsiString;
 begin
+  astr := ConvertToAnsi(str);
   Result := 0;
-  for i := 1 to Length(str) do
-    Result := Result + GetShift(str[i]);
+  for i := 1 to Length(astr) do
+    Result := Result + GetShift(astr[i]);
 end;
 
 function CFont.TextHeight(str: string): Integer;
 begin
-  Result := d_h[s_first];
+  if s_maxheight > 0 then
+    Result := s_maxheight
+  else
+    Result := d_h[s_first];
 end;
 
 function CFont.GetSDLSurface: PSDL_Surface;

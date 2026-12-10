@@ -32,6 +32,8 @@ var
   Cursor_Sprite: Integer = -1;
   Cursor_SubImage: Integer = 0;
   Draw_Automatic: Boolean = True;
+  Display_Reset_Pending: Boolean = False;
+  Display_Reset_AA: Integer = 0;
 
   G_Video_Flags: UInt32 = 0;
   G_InputManager: TSDLInputManager = nil;

@@ -12,7 +12,7 @@ function Code_Optimize(code: CCode; var tok: RToken): Boolean;
 implementation
 
 uses
-  Code_Error, Code_Operator, Run_Global;
+  Code_Error, Code_Operator, Variable_BuiltIn, Run_Global;
 
 var
   LocVar: array[0..10000] of Integer;
@@ -131,6 +131,16 @@ begin
     Check_Local(code, tok);
   if tok.kind = 7 then
     Optimize_Variable(code, tok);
+  if (tok.kind = 7) or (tok.kind = 8) then
+  begin
+    if (tok.ind >= Var_Argument0) and (tok.ind <= Var_Argument15) then
+    begin
+      if tok.ind - Var_Argument0 > Code_MaxArg then
+        Code_MaxArg := tok.ind - Var_Argument0;
+    end
+    else if tok.ind = Var_ArgumentArray then
+      Code_VarArgs := True;
+  end;
   if tok.kind = 1010 then
     Optimize_Unary(code, tok);
   if tok.kind = 1011 then

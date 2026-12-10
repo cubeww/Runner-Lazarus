@@ -296,9 +296,9 @@ begin
         bmp.LoadFromFile(fname);
         spr := CSprite.Create;
         try
-          spr.CreateFromBitmap(bmp, False, False, False, False, 32, 32, True);
+          spr.CreateFromBitmap(bmp, 0, False, 32, 32);
           part_sprites[i] := CSprite.Create;
-          part_sprites[i].CreateFromBitmap(bmp0, False, False, False, False, 32, 32, False);
+          part_sprites[i].CreateFromBitmap(bmp0, 0, False, 32, 32);
           part_sprites[i].SetAlphaFromSprite(spr);
         finally
           spr.Free;

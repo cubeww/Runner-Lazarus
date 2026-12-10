@@ -7,9 +7,17 @@ interface
 uses
   SysUtils, Code_Main, Instance_Class;
 
+var
+  Var_Argument0: Integer = 0;
+  Var_Argument15: Integer = 0;
+  Var_ArgumentArray: Integer = -1;
+  OS_Type: Integer = {$IFDEF WINDOWS}0{$ELSE}{$IFDEF DARWIN}2{$ELSE}6{$ENDIF}{$ENDIF};
+  OS_Device: Integer = 0;
+
 { Global built-in variable getters }
 function GV_ArgumentRelative(inst: CInstance; ind: Integer; var val: RValue): Boolean;
 function GV_Argument(inst: CInstance; ind: Integer; var val: RValue): Boolean;
+function GV_ArgumentCount(inst: CInstance; ind: Integer; var val: RValue): Boolean;
 function GV_Argument0(inst: CInstance; ind: Integer; var val: RValue): Boolean;
 function GV_Argument1(inst: CInstance; ind: Integer; var val: RValue): Boolean;
 function GV_Argument2(inst: CInstance; ind: Integer; var val: RValue): Boolean;
@@ -108,11 +116,19 @@ function GV_EventNumber(inst: CInstance; ind: Integer; var val: RValue): Boolean
 function GV_EventObject(inst: CInstance; ind: Integer; var val: RValue): Boolean;
 function GV_EventAction(inst: CInstance; ind: Integer; var val: RValue): Boolean;
 function GV_SecureMode(inst: CInstance; ind: Integer; var val: RValue): Boolean;
+function GV_DebugMode(inst: CInstance; ind: Integer; var val: RValue): Boolean;
 function GV_ErrorOccurred(inst: CInstance; ind: Integer; var val: RValue): Boolean;
 function GV_ErrorLast(inst: CInstance; ind: Integer; var val: RValue): Boolean;
 function GV_GameMakerRegistered(inst: CInstance; ind: Integer; var val: RValue): Boolean;
 function GV_GameMakerVersion(inst: CInstance; ind: Integer; var val: RValue): Boolean;
 function GV_OSType(inst: CInstance; ind: Integer; var val: RValue): Boolean;
+function GV_OSDevice(inst: CInstance; ind: Integer; var val: RValue): Boolean;
+function GV_OSBrowser(inst: CInstance; ind: Integer; var val: RValue): Boolean;
+function GV_OSVersion(inst: CInstance; ind: Integer; var val: RValue): Boolean;
+function GV_BrowserWidth(inst: CInstance; ind: Integer; var val: RValue): Boolean;
+function GV_BrowserHeight(inst: CInstance; ind: Integer; var val: RValue): Boolean;
+function GV_DisplayAA(inst: CInstance; ind: Integer; var val: RValue): Boolean;
+function GV_AsyncLoad(inst: CInstance; ind: Integer; var val: RValue): Boolean;
 
 { Global built-in variable setters }
 function SV_Argument(inst: CInstance; ind: Integer; val: RValue): Boolean;
@@ -238,6 +254,8 @@ function GV_PathEndAction(inst: CInstance; ind: Integer; var val: RValue): Boole
 function GV_TimeLineIndex(inst: CInstance; ind: Integer; var val: RValue): Boolean;
 function GV_TimeLinePosition(inst: CInstance; ind: Integer; var val: RValue): Boolean;
 function GV_TimeLineSpeed(inst: CInstance; ind: Integer; var val: RValue): Boolean;
+function GV_TimeLineRunning(inst: CInstance; ind: Integer; var val: RValue): Boolean;
+function GV_TimeLineLoop(inst: CInstance; ind: Integer; var val: RValue): Boolean;
 
 { Local (instance) built-in variable setters }
 function SV_X(inst: CInstance; ind: Integer; val: RValue): Boolean;
@@ -277,6 +295,8 @@ function SV_PathEndAction(inst: CInstance; ind: Integer; val: RValue): Boolean;
 function SV_TimeLineIndex(inst: CInstance; ind: Integer; val: RValue): Boolean;
 function SV_TimeLinePosition(inst: CInstance; ind: Integer; val: RValue): Boolean;
 function SV_TimeLineSpeed(inst: CInstance; ind: Integer; val: RValue): Boolean;
+function SV_TimeLineRunning(inst: CInstance; ind: Integer; val: RValue): Boolean;
+function SV_TimeLineLoop(inst: CInstance; ind: Integer; val: RValue): Boolean;
 
 procedure InitGlobalVariables;
 procedure InitLocalVariables;
@@ -286,8 +306,8 @@ implementation
 
 uses
   Forms, sdl,
-  Room_Class, Room_Main, Run_Global, Run_Command, IO_Main, Event_Main,
-  Graphics_Window, Graphics_Transition, Sprite_Class, Sprite_Main,
+  Room_Class, Room_Main, Run_Global, Run_Command, IO_Main, Event_Main, Option_Main,
+  Graphics_Window, Graphics_OpenGL, Graphics_Transition, Sprite_Class, Sprite_Main,
   Background_Class, Background_Main, Support_File, Code_Error, Variable_Main;
 
 { ========================================================================= }
@@ -303,9 +323,22 @@ end;
 
 function GV_Argument(inst: CInstance; ind: Integer; var val: RValue): Boolean;
 begin
+  Result := True;
   if (ind < 0) or (ind > 15) then
     ind := 0;
+  if Option_ArgumentErrors and (ind >= argument_count) then
+  begin
+    Error_Show('Trying to access argument[' + IntToStr(ind) + '], but only ' +
+      IntToStr(argument_count) + ' arguments have been supplied.', False);
+    Result := False;
+  end;
   val := argument[ind];
+end;
+
+function GV_ArgumentCount(inst: CInstance; ind: Integer; var val: RValue): Boolean;
+begin
+  val.kind := VALUE_REAL;
+  val.val := argument_count;
   Result := True;
 end;
 
@@ -1576,6 +1609,13 @@ begin
   Result := True;
 end;
 
+function GV_DebugMode(inst: CInstance; ind: Integer; var val: RValue): Boolean;
+begin
+  val.kind := VALUE_REAL;
+  val.val := Ord(DebugMode);
+  Result := True;
+end;
+
 function GV_ErrorOccurred(inst: CInstance; ind: Integer; var val: RValue): Boolean;
 begin
   val.kind := VALUE_REAL;
@@ -1610,22 +1650,70 @@ end;
 function GV_GameMakerVersion(inst: CInstance; ind: Integer; var val: RValue): Boolean;
 begin
   val.kind := VALUE_REAL;
-  val.val := 701.0;
+  val.val := 810.0;
   Result := True;
 end;
 
 function GV_OSType(inst: CInstance; ind: Integer; var val: RValue): Boolean;
 begin
   val.kind := VALUE_REAL;
-  val.val := 2.0;
+  val.val := OS_Type;
+  Result := True;
+end;
+
+function GV_OSDevice(inst: CInstance; ind: Integer; var val: RValue): Boolean;
+begin
+  val.kind := VALUE_REAL;
+  val.val := OS_Device;
+  Result := True;
+end;
+
+function GV_OSBrowser(inst: CInstance; ind: Integer; var val: RValue): Boolean;
+begin
+  val.kind := VALUE_REAL;
+  val.val := -1.0;
+  Result := True;
+end;
+
+function GV_OSVersion(inst: CInstance; ind: Integer; var val: RValue): Boolean;
+begin
+  val.kind := VALUE_REAL;
+  val.val := -1.0;
+  Result := True;
+end;
+
+function GV_BrowserWidth(inst: CInstance; ind: Integer; var val: RValue): Boolean;
+begin
+  val.kind := VALUE_REAL;
+  val.val := -1.0;
+  Result := True;
+end;
+
+function GV_BrowserHeight(inst: CInstance; ind: Integer; var val: RValue): Boolean;
+begin
+  val.kind := VALUE_REAL;
+  val.val := -1.0;
+  Result := True;
+end;
+
+function GV_DisplayAA(inst: CInstance; ind: Integer; var val: RValue): Boolean;
+begin
+  val.kind := VALUE_REAL;
+  val.val := GR_D3D_Get_AA;
+  Result := True;
+end;
+
+function GV_AsyncLoad(inst: CInstance; ind: Integer; var val: RValue): Boolean;
+begin
+  val.kind := VALUE_REAL;
+  val.val := -1.0;
   Result := True;
 end;
 
 procedure InitGlobalVariables;
 begin
   Variable_BuiltIn_Add('argument_relative', GV_ArgumentRelative, nil, False);
-  Variable_BuiltIn_Add('argument', GV_Argument, SV_Argument, True);
-  Variable_BuiltIn_Add('argument0', GV_Argument0, SV_Argument0, True);
+  Var_Argument0 := Variable_BuiltIn_Add('argument0', GV_Argument0, SV_Argument0, True);
   Variable_BuiltIn_Add('argument1', GV_Argument1, SV_Argument1, True);
   Variable_BuiltIn_Add('argument2', GV_Argument2, SV_Argument2, True);
   Variable_BuiltIn_Add('argument3', GV_Argument3, SV_Argument3, True);
@@ -1640,7 +1728,9 @@ begin
   Variable_BuiltIn_Add('argument12', GV_Argument12, SV_Argument12, True);
   Variable_BuiltIn_Add('argument13', GV_Argument13, SV_Argument13, True);
   Variable_BuiltIn_Add('argument14', GV_Argument14, SV_Argument14, True);
-  Variable_BuiltIn_Add('argument15', GV_Argument15, SV_Argument15, True);
+  Var_Argument15 := Variable_BuiltIn_Add('argument15', GV_Argument15, SV_Argument15, True);
+  Var_ArgumentArray := Variable_BuiltIn_Add('argument', GV_Argument, SV_Argument, True);
+  Variable_BuiltIn_Add('argument_count', GV_ArgumentCount, nil, False);
   Variable_BuiltIn_Add('room', GV_Room, SV_Room, True);
   Variable_BuiltIn_Add('room_first', GV_RoomFirst, nil, False);
   Variable_BuiltIn_Add('room_last', GV_RoomLast, nil, False);
@@ -1723,12 +1813,20 @@ begin
   Variable_BuiltIn_Add('event_object', GV_EventObject, nil, False);
   Variable_BuiltIn_Add('event_action', GV_EventAction, nil, False);
   Variable_BuiltIn_Add('secure_mode', GV_SecureMode, nil, False);
+  Variable_BuiltIn_Add('debug_mode', GV_DebugMode, nil, False);
   Variable_BuiltIn_Add('error_occurred', GV_ErrorOccurred, SV_ErrorOccurred, True);
   Variable_BuiltIn_Add('error_last', GV_ErrorLast, SV_ErrorLast, True);
   Variable_BuiltIn_Add('gamemaker_registered', GV_GameMakerRegistered, nil, False);
   Variable_BuiltIn_Add('gamemaker_pro', GV_GameMakerRegistered, nil, False);
   Variable_BuiltIn_Add('gamemaker_version', GV_GameMakerVersion, nil, False);
   Variable_BuiltIn_Add('os_type', GV_OSType, nil, False);
+  Variable_BuiltIn_Add('os_device', GV_OSDevice, nil, False);
+  Variable_BuiltIn_Add('os_browser', GV_OSBrowser, nil, False);
+  Variable_BuiltIn_Add('os_version', GV_OSVersion, nil, False);
+  Variable_BuiltIn_Add('browser_width', GV_BrowserWidth, nil, False);
+  Variable_BuiltIn_Add('browser_height', GV_BrowserHeight, nil, False);
+  Variable_BuiltIn_Add('display_aa', GV_DisplayAA, nil, False);
+  Variable_BuiltIn_Add('async_load', GV_AsyncLoad, nil, False);
 end;
 
 { ========================================================================= }
@@ -2095,6 +2193,20 @@ begin
   Result := True;
 end;
 
+function GV_TimeLineRunning(inst: CInstance; ind: Integer; var val: RValue): Boolean;
+begin
+  val.kind := VALUE_REAL;
+  val.val := Ord(inst.i_timeline_running);
+  Result := True;
+end;
+
+function GV_TimeLineLoop(inst: CInstance; ind: Integer; var val: RValue): Boolean;
+begin
+  val.kind := VALUE_REAL;
+  val.val := Ord(inst.i_timeline_loop);
+  Result := True;
+end;
+
 { ========================================================================= }
 { Local (Instance) Built-In Variable Setters                                }
 { ========================================================================= }
@@ -2337,6 +2449,18 @@ begin
   Result := True;
 end;
 
+function SV_TimeLineRunning(inst: CInstance; ind: Integer; val: RValue): Boolean;
+begin
+  inst.i_timeline_running := Round(val.val) > 0.5;
+  Result := True;
+end;
+
+function SV_TimeLineLoop(inst: CInstance; ind: Integer; val: RValue): Boolean;
+begin
+  inst.i_timeline_loop := Round(val.val) > 0.5;
+  Result := True;
+end;
+
 procedure InitLocalVariables;
 begin
   Variable_BuiltIn_Add('x', GV_X, SV_X, True);
@@ -2388,6 +2512,8 @@ begin
   Variable_BuiltIn_Add('timeline_index', GV_TimeLineIndex, SV_TimeLineIndex, True);
   Variable_BuiltIn_Add('timeline_position', GV_TimeLinePosition, SV_TimeLinePosition, True);
   Variable_BuiltIn_Add('timeline_speed', GV_TimeLineSpeed, SV_TimeLineSpeed, True);
+  Variable_BuiltIn_Add('timeline_running', GV_TimeLineRunning, SV_TimeLineRunning, True);
+  Variable_BuiltIn_Add('timeline_loop', GV_TimeLineLoop, SV_TimeLineLoop, True);
 end;
 
 procedure Variable_BuiltIn_Init;

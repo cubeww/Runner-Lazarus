@@ -12,6 +12,9 @@ function GR_D3D_Cap_Fog: Integer;
 procedure GR_D3D_Set_Synchronization(sync: Boolean);
 procedure GR_D3D_Set_Perspective(persp: Boolean);
 procedure GR_D3D_Set_ZBuffer(zbuf: Boolean);
+procedure GR_D3D_Set_ZWriteEnable(enable: Boolean);
+procedure GR_D3D_Set_AlphaBlend(enable: Boolean);
+function GR_D3D_Get_AA: Integer;
 procedure GR_D3D_Set_Lighting(light: Boolean);
 procedure GR_D3D_Set_Shading(smooth: Boolean);
 procedure GR_D3D_Set_Fog(fog: Boolean; col: TColor; fnear, ffar: Single);
@@ -55,6 +58,8 @@ var
   Set_TexRepeat: Boolean = False;
   Set_Sync: Boolean = False;
   Set_ZBuffer: Boolean = True;
+  Set_ZWrite: Boolean = True;
+  Set_AlphaBlend: Boolean = True;
   Set_Perspective: Boolean = True;
   Set_Lighting: Boolean = False;
   Set_Smooth: Boolean = True;
@@ -96,6 +101,29 @@ begin
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_ALPHA_TEST);
   end;
+end;
+
+procedure GR_D3D_Set_ZWriteEnable(enable: Boolean);
+begin
+  Set_ZWrite := enable;
+  if enable then
+    glDepthMask(GL_TRUE)
+  else
+    glDepthMask(GL_FALSE);
+end;
+
+procedure GR_D3D_Set_AlphaBlend(enable: Boolean);
+begin
+  Set_AlphaBlend := enable;
+  if enable then
+    glEnable(GL_BLEND)
+  else
+    glDisable(GL_BLEND);
+end;
+
+function GR_D3D_Get_AA: Integer;
+begin
+  Result := 0;
 end;
 
 procedure GR_D3D_Set_Lighting(light: Boolean);
@@ -268,6 +296,8 @@ begin
   GR_D3D_Set_Lighting(Set_Lighting);
   GR_D3D_Set_Shading(Set_Smooth);
   GR_D3D_Set_ZBuffer(Set_ZBuffer);
+  GR_D3D_Set_ZWriteEnable(Set_ZWrite);
+  GR_D3D_Set_AlphaBlend(Set_AlphaBlend);
   GR_D3D_Set_Fog(Set_Fog, Set_Fog_Color, Set_Fog_Near, Set_Fog_Far);
   GR_D3D_Set_Texture_Interpolation(Set_TexLinear);
   GR_D3D_Set_Texture_Blending(Set_TexBlend);
