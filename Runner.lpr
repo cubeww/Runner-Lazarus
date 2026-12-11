@@ -1,4 +1,4 @@
-program YoYo70;
+program Runner;
 
 {$mode delphi}
 {$pointermath on}

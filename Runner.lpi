@@ -5,7 +5,7 @@
     <PathDelim Value="\"/>
     <General>
       <SessionStorage Value="InProjectDir"/>
-      <Title Value="YoYo70"/>
+      <Title Value="Runner"/>
       <Scaled Value="False"/>
       <ResourceType Value="res"/>
       <UseXPManifest Value="True"/>
@@ -17,11 +17,12 @@
           <Version Value="11"/>
           <PathDelim Value="\"/>
           <Target>
-            <Filename Value="..\build\bin\YoYo70"/>
+            <Filename Value="build\bin\Runner"/>
           </Target>
           <SearchPaths>
             <IncludeFiles Value="$(ProjOutDir)"/>
-            <UnitOutputDirectory Value="..\build\lib\$(TargetCPU)-$(TargetOS)\debug"/>
+            <OtherUnitFiles Value="src"/>
+            <UnitOutputDirectory Value="build\lib\$(TargetCPU)-$(TargetOS)\debug"/>
           </SearchPaths>
           <Parsing>
             <SyntaxOptions>
@@ -63,25 +64,25 @@
     </RequiredPackages>
     <Units>
       <Unit>
-        <Filename Value="YoYo70.lpr"/>
+        <Filename Value="Runner.lpr"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="Code_Error.pas"/>
+        <Filename Value="src\Code_Error.pas"/>
         <IsPartOfProject Value="True"/>
         <ComponentName Value="ErrorForm"/>
         <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
       </Unit>
       <Unit>
-        <Filename Value="Debug_Main.pas"/>
+        <Filename Value="src\Debug_Main.pas"/>
         <IsPartOfProject Value="True"/>
         <ComponentName Value="DebugForm"/>
         <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
       </Unit>
       <Unit>
-        <Filename Value="Debug_Info.pas"/>
+        <Filename Value="src\Debug_Info.pas"/>
         <IsPartOfProject Value="True"/>
         <ComponentName Value="DebugInfoForm"/>
         <HasResources Value="True"/>
@@ -93,11 +94,12 @@
     <Version Value="11"/>
     <PathDelim Value="\"/>
     <Target>
-      <Filename Value="..\build\bin\YoYo70"/>
+      <Filename Value="build\bin\Runner"/>
     </Target>
     <SearchPaths>
       <IncludeFiles Value="$(ProjOutDir)"/>
-      <UnitOutputDirectory Value="..\build\lib\$(TargetCPU)-$(TargetOS)\release"/>
+      <OtherUnitFiles Value="src"/>
+      <UnitOutputDirectory Value="build\lib\$(TargetCPU)-$(TargetOS)\release"/>
     </SearchPaths>
     <Parsing>
       <SyntaxOptions>
